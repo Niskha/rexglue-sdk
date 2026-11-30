@@ -58,7 +58,8 @@ static std::atomic<kernel::GuestAddressSpace*> g_active_memory{nullptr};
 
 namespace {
 
-[[maybe_unused]] constexpr std::string_view kFileMappingPrefix = "xenia_memory_";  // unused on Emscripten
+[[maybe_unused]] constexpr std::string_view kFileMappingPrefix =
+    "xenia_memory_";  // unused on Emscripten
 
 enum class GuestFaultType : u8 { kMMIO, kUnhandled, kPhysicalWrite };
 
@@ -1858,8 +1859,9 @@ VirtualHeap::~VirtualHeap() = default;
 void VirtualHeap::Initialize(kernel::GuestAddressSpace* memory, u8* membase, HeapType heap_type,
                              u32 heap_base, u32 heap_size, u32 page_size) {
   // With folded views the 0x90000000 heap lands on the 0x80000000 image it aliases natively.
-  const u32 host_address_offset =
-      rex::memory::detail::kFoldedGuestViews ? rex::memory::detail::PhysicalHostOffset(heap_base) : 0;
+  const u32 host_address_offset = rex::memory::detail::kFoldedGuestViews
+                                      ? rex::memory::detail::PhysicalHostOffset(heap_base)
+                                      : 0;
   BaseHeap::Initialize(memory, membase, heap_type, heap_base, heap_size, page_size,
                        host_address_offset);
 }

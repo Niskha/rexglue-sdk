@@ -384,13 +384,19 @@ inline constexpr u64 kFoldedWindowSize = 0xC0001000ull;
 
 /** Offset added (mod 2^32) to a guest address to reach its folded host offset. */
 constexpr u32 FoldedViewOffset(u32 guest_addr) noexcept {
-  if (guest_addr < 0x7F000000u) return 0;
-  if (guest_addr < 0x80000000u) return 0xA0000000u - 0x7F000000u;  // GPU writeback: physical 0
-  if (guest_addr < 0x90000000u) return 0;
-  if (guest_addr < 0xA0000000u) return 0u - 0x10000000u;  // aliases 0x80000000
-  if (guest_addr < 0xC0000000u) return 0;                 // canonical physical view
-  if (guest_addr < 0xE0000000u) return 0u - 0x20000000u;  // physical 16 MiB pages
-  return 0x1000u - 0x40000000u;                            // physical 4 KiB pages, from 0x1000
+  if (guest_addr < 0x7F000000u)
+    return 0;
+  if (guest_addr < 0x80000000u)
+    return 0xA0000000u - 0x7F000000u;  // GPU writeback: physical 0
+  if (guest_addr < 0x90000000u)
+    return 0;
+  if (guest_addr < 0xA0000000u)
+    return 0u - 0x10000000u;  // aliases 0x80000000
+  if (guest_addr < 0xC0000000u)
+    return 0;  // canonical physical view
+  if (guest_addr < 0xE0000000u)
+    return 0u - 0x20000000u;     // physical 16 MiB pages
+  return 0x1000u - 0x40000000u;  // physical 4 KiB pages, from 0x1000
 }
 
 /** FoldedViewOffset by the address's top byte: one table load instead of a branch chain. */
