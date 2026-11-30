@@ -10,9 +10,14 @@
 
 #include "rex_test.h"
 
+#include <cstring>
+
 #include <rex/kernel/types/status.h>
 
 #include "kernel_fixture.h"
+#include "kernel/title_state.h"
+
+#include <rex/kernel/heap.h>
 
 using rex::test::Caller;
 using rex::test::KernelFixture;
@@ -223,4 +228,43 @@ REX_TEST_CASE("memory: allocation and protection accept only the kernel protecti
             rex::kernel::X_STATUS_INVALID_PAGE_PROTECTION);
     }
   });
+}
+
+REX_TEST_CASE("memory: a new address space reads zero where the last one left adjacent regions",
+              "[kernel][memory]") {
+  // Natively each address space maps fresh guest views. The browser build reuses one window, so
+  // shutdown must clear every region it leaves, adjacent ones and the last one in a heap included.
+  constexpr u32 kAllocate =
+      rex::kernel::kMemoryAllocationReserve | rex::kernel::kMemoryAllocationCommit;
+  constexpr u32 kReadWrite = rex::kernel::kMemoryProtectRead | rex::kernel::kMemoryProtectWrite;
+  struct Region {
+    u32 offset;
+    u32 size;
+  };
+  constexpr Region kRegions[] = {{0x0000, 0x1000}, {0x1000, 0x1000}, {0x2000, 0x2000}};
+  u32 base = 0;
+  {
+    KernelFixture fixture;
+    rex::kernel::GuestAddressSpace& memory = *StateOf(fixture.GetRuntime()).GetAddressSpace();
+    rex::kernel::BaseHeap* heap = memory.LookupHeapByType(true, 4096);
+    REQUIRE(heap != nullptr);
+    REQUIRE(heap->Alloc(0x4000, 0x1000, kAllocate, kReadWrite, false, &base));
+    REQUIRE(heap->Release(base));
+    for (const Region& region : kRegions) {
+      REQUIRE(heap->AllocFixed(base + region.offset, region.size, 0x1000, kAllocate, kReadWrite));
+      std::memset(memory.TranslateVirtual(base + region.offset), 0xAB, region.size);
+    }
+  }
+  KernelFixture fixture;
+  rex::kernel::GuestAddressSpace& memory = *StateOf(fixture.GetRuntime()).GetAddressSpace();
+  rex::kernel::BaseHeap* heap = memory.LookupHeapByType(true, 4096);
+  REQUIRE(heap != nullptr);
+  REQUIRE(heap->AllocFixed(base, 0x4000, 0x1000, kAllocate, kReadWrite));
+  const u8* bytes = memory.TranslateVirtual(base);
+  u32 nonzero = 0;
+  for (u32 i = 0; i < 0x4000; ++i) {
+    nonzero += bytes[i] != 0;
+  }
+  CHECK(nonzero == 0);
+  CHECK(heap->Release(base));
 }

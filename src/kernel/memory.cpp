@@ -1144,19 +1144,27 @@ void BaseHeap::PlotProfile() const {
 }
 
 void BaseHeap::Dispose() {
-  for (u32 page_number = 0; page_number < page_table_.size(); ++page_number) {
-    auto& page_entry = page_table_[page_number];
-    if (page_entry.state) {
-#if REX_PLATFORM_EMSCRIPTEN
-      // Native shutdown discards the guest views with the file mapping. The folded window is
-      // reused by the next address space, so each released region must read as zero again.
-      std::memset(TranslateRelative(page_number << page_size_shift_), 0,
-                  static_cast<size_t>(page_entry.region_page_count) << page_size_shift_);
-#endif
-      rex::memory::DeallocFixed(TranslateRelative(page_number << page_size_shift_), 0,
-                                rex::memory::DeallocationType::kRelease);
-      page_number += page_entry.region_page_count;
+  const u32 page_count = static_cast<u32>(page_table_.size());
+  for (u32 page_number = 0; page_number < page_count;) {
+    const auto& page_entry = page_table_[page_number];
+    if (!page_entry.state) {
+      ++page_number;
+      continue;
     }
+    // Every page of a region records the region, so this ends at the region's last page wherever
+    // the walk entered it, and never past the heap.
+    const u64 region_end =
+        std::min<u64>(u64{page_entry.base_address} + page_entry.region_page_count, page_count);
+    const u32 next = region_end > page_number ? static_cast<u32>(region_end) : page_number + 1;
+#if REX_PLATFORM_EMSCRIPTEN
+    // Native shutdown discards the guest views with the file mapping. The folded window is reused
+    // by the next address space, so each released region must read as zero again.
+    std::memset(TranslateRelative(page_number << page_size_shift_), 0,
+                static_cast<size_t>(next - page_number) << page_size_shift_);
+#endif
+    rex::memory::DeallocFixed(TranslateRelative(page_number << page_size_shift_), 0,
+                              rex::memory::DeallocationType::kRelease);
+    page_number = next;
   }
 }
 

@@ -147,8 +147,11 @@ REX_STATIC_ASSERT_SIZE(X_USER_READ_PROFILE_SETTINGS, 8);
 
 u32 XamUserReadProfileSettingsEx([[maybe_unused]] u32 title_id, u32 user_index, u32 xuid_count,
                                  be_u64* xuids, u32 setting_count, be_u32* setting_ids,
-                                 [[maybe_unused]] u32 unk, be_u32* buffer_size_ptr, u8* buffer,
-                                 kernel::XOVERLAPPED* overlapped) {
+                                 [[maybe_unused]] u32 unk, be_u32* buffer_size_ptr,
+                                 MappedVoid buffer_ptr, GuestPtrT<kernel::XOVERLAPPED> overlapped) {
+  // The guest addresses the title passed are kept: reverse translation of the host pointers gives
+  // the canonical alias where several addresses share a host byte (folded views in the browser).
+  auto* buffer = static_cast<u8*>(buffer_ptr.GetHostPtr());
   const bool by_xuid = xuid_count && xuids;
   const u32 xuid_entries = by_xuid ? xuid_count : 1;
 
@@ -194,9 +197,8 @@ u32 XamUserReadProfileSettingsEx([[maybe_unused]] u32 title_id, u32 user_index, 
 
   if (!by_xuid && user_index) {
     if (overlapped) {
-      CurrentTitle().overlapped_dispatcher.Complete(
-          CurrentTitle().membase.HostToGuestVirtual(overlapped),
-          {.result = kernel::X_ERROR_NO_SUCH_USER});
+      CurrentTitle().overlapped_dispatcher.Complete(overlapped.GetGuestAddress(),
+                                                    {.result = kernel::X_ERROR_NO_SUCH_USER});
       return kernel::X_ERROR_IO_PENDING;
     }
     return kernel::X_ERROR_NO_SUCH_USER;
@@ -207,10 +209,11 @@ u32 XamUserReadProfileSettingsEx([[maybe_unused]] u32 title_id, u32 user_index, 
   auto out_header = reinterpret_cast<X_USER_READ_PROFILE_SETTINGS*>(buffer);
   auto out_setting = reinterpret_cast<rex::xam::X_USER_PROFILE_SETTING*>(&out_header[1]);
   out_header->setting_count = xuid_entries * setting_count;
-  out_header->settings_ptr = CurrentTitle().membase.HostToGuestVirtual(out_setting);
+  out_header->settings_ptr =
+      buffer_ptr.GetGuestAddress() + static_cast<u32>(sizeof(X_USER_READ_PROFILE_SETTINGS));
 
-  rex::xam::UserProfile::SettingByteStream out_stream(
-      CurrentTitle().membase.HostToGuestVirtual(buffer), buffer, buffer_size, needed_header_size);
+  rex::xam::UserProfile::SettingByteStream out_stream(buffer_ptr.GetGuestAddress(), buffer,
+                                                      buffer_size, needed_header_size);
   for (u32 x = 0; x < xuid_entries; ++x) {
     const u64 xuid = by_xuid ? static_cast<u64>(xuids[x]) : 0;
     const bool own_profile = !by_xuid || xuid == user_profile.GetXUID();
@@ -239,8 +242,8 @@ u32 XamUserReadProfileSettingsEx([[maybe_unused]] u32 title_id, u32 user_index, 
   }
 
   if (overlapped) {
-    CurrentTitle().overlapped_dispatcher.Complete(
-        CurrentTitle().membase.HostToGuestVirtual(overlapped), {.result = kernel::X_ERROR_SUCCESS});
+    CurrentTitle().overlapped_dispatcher.Complete(overlapped.GetGuestAddress(),
+                                                  {.result = kernel::X_ERROR_SUCCESS});
     return kernel::X_ERROR_IO_PENDING;
   }
   return kernel::X_ERROR_SUCCESS;

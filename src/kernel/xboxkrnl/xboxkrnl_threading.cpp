@@ -1092,7 +1092,13 @@ void KeInitializeApc(XAPC* apc, u32 thread_ptr, u32 kernel_routine, u32 rundown_
 }
 
 u32 KeInsertQueueApc(kernel::GuestAddressSpace& memory, XAPC* apc, u32 arg1, u32 arg2,
-                     [[maybe_unused]] u32 priority_increment, PPCContext* ctx) {
+                     u32 priority_increment, PPCContext* ctx) {
+  return KeInsertQueueApc(memory, apc, memory.HostToGuestVirtual(apc), arg1, arg2,
+                          priority_increment, ctx);
+}
+
+u32 KeInsertQueueApc(kernel::GuestAddressSpace& memory, XAPC* apc, u32 apc_guest, u32 arg1,
+                     u32 arg2, [[maybe_unused]] u32 priority_increment, PPCContext* ctx) {
   u32 thread_guest_pointer = apc->thread_ptr;
   if (!thread_guest_pointer) {
     return 0;
@@ -1110,7 +1116,7 @@ u32 KeInsertQueueApc(kernel::GuestAddressSpace& memory, XAPC* apc, u32 arg1, u32
     auto& which_list = target_thread->apc_lists[apc->apc_mode];
 
     if (apc->normal_routine) {
-      which_list.InsertTail(apc, mem);
+      which_list.InsertTail(apc, apc_guest, mem);
     } else {
       // Kernel mode APCs without a normal_routine go before those with one.
       XAPC* insertion_pos = nullptr;
@@ -1121,9 +1127,11 @@ u32 KeInsertQueueApc(kernel::GuestAddressSpace& memory, XAPC* apc, u32 arg1, u32
         }
       }
       if (!insertion_pos) {
-        which_list.InsertHead(apc, mem);
+        which_list.InsertHead(apc, apc_guest, mem);
       } else {
-        kernel::InsertHeadList(insertion_pos->list_entry.blink_ptr, &apc->list_entry, mem);
+        const u32 previous = insertion_pos->list_entry.blink_ptr;
+        kernel::InsertHeadList(kernel::HostListEntry(previous, mem), previous, &apc->list_entry,
+                               apc_guest + static_cast<u32>(offsetof(XAPC, list_entry)), mem);
       }
     }
 
@@ -1254,7 +1262,7 @@ void NtQueueApcThread_entry(u32 thread_handle, MappedVoid apc_routine,
   KeInitializeApc(apc, thread->GetGuestObject(), XAPC::kDummyKernelRoutine, 0,
                   apc_routine.GetGuestAddress(), 1, apc_routine_context.GetGuestAddress());
 
-  if (!KeInsertQueueApc(*mem, apc, arg1.GetGuestAddress(), arg2.GetGuestAddress(), 0,
+  if (!KeInsertQueueApc(*mem, apc, apc_ptr, arg1.GetGuestAddress(), arg2.GetGuestAddress(), 0,
                         ThreadState::Get()->GetContext())) {
     mem->GetPool().Free(apc_ptr);
     return;
@@ -1274,8 +1282,8 @@ void KeInitializeApc_entry(GuestPtrT<XAPC> apc, MappedVoid thread_ptr, MappedVoi
 u32 KeInsertQueueApc_entry(GuestPtrT<XAPC> apc, MappedVoid arg1, MappedVoid arg2,
                            u32 priority_increment) {
   return KeInsertQueueApc(*kernel::GetCurrentState().GetAddressSpace(), apc.GetHostPtr(),
-                          arg1.GetGuestAddress(), arg2.GetGuestAddress(), priority_increment,
-                          ThreadState::Get()->GetContext());
+                          apc.GetGuestAddress(), arg1.GetGuestAddress(), arg2.GetGuestAddress(),
+                          priority_increment, ThreadState::Get()->GetContext());
 }
 
 u32 KeRemoveQueueApc_entry(GuestPtrT<XAPC> apc) {

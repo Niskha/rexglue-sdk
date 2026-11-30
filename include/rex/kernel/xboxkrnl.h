@@ -134,6 +134,18 @@ REX_KERNEL_API void KeInitializeApc(rex::kernel::XAPC* apc, u32 thread_ptr, u32 
 REX_KERNEL_API u32 KeInsertQueueApc(rex::kernel::GuestAddressSpace& memory, rex::kernel::XAPC* apc,
                                     u32 arg1, u32 arg2, u32 priority_increment, PPCContext* ctx);
 
+/**
+ * Queues an APC as KeInsertQueueApc does, linking it under the guest address it was given. Where
+ * several guest addresses share a host byte (folded views in the browser build), reverse
+ * translation of the APC pointer gives the canonical alias; this keeps the address the guest uses,
+ * which delivery then passes to its routines.
+ *
+ * @param apc_guest The guest address of apc.
+ */
+REX_KERNEL_API u32 KeInsertQueueApc(rex::kernel::GuestAddressSpace& memory, rex::kernel::XAPC* apc,
+                                    u32 apc_guest, u32 arg1, u32 arg2, u32 priority_increment,
+                                    PPCContext* ctx);
+
 }  // namespace rex::kernel::xboxkrnl
 
 namespace rex::kernel {

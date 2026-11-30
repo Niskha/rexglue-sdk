@@ -738,7 +738,8 @@ void KernelThread::EnqueueAPC(u32 normal_routine, u32 normal_context, u32 arg1, 
   }
   PPCContext* queue_ctx = caller->GetContext();
 
-  if (!kernel::xboxkrnl::KeInsertQueueApc(*GetAddressSpace(), apc, arg1, arg2, 0, queue_ctx)) {
+  if (!kernel::xboxkrnl::KeInsertQueueApc(*GetAddressSpace(), apc, apc_ptr, arg1, arg2, 0,
+                                          queue_ctx)) {
     GetAddressSpace()->SystemHeapFree(apc_ptr);
     REXSYS_ERROR(
         "EnqueueAPC: queue rejected (thid={}, normal={:08X}, ctx={:08X}, arg1={:08X}, "
@@ -789,7 +790,8 @@ void KernelThread::DeliverAPCs() {
   while (!user_apc_queue.empty(mem) && kthread->apc_disable_count == 0) {
     REX_PERF_INC("apc_queue_depth");
     XAPC* apc = user_apc_queue.HeadObject(mem);
-    u32 apc_ptr = mem->HostToGuestVirtual(apc);
+    // The address the APC was queued under, which its routines expect, not a reverse translation.
+    u32 apc_ptr = user_apc_queue.HeadObjectAddress();
 
     kernel::RemoveEntryList(&apc->list_entry, mem);
     apc->enqueued = 0;
@@ -853,7 +855,7 @@ void KernelThread::RundownAPCs() {
 
     while (!apc_queue.empty(mem)) {
       XAPC* apc = apc_queue.HeadObject(mem);
-      u32 apc_ptr = mem->HostToGuestVirtual(apc);
+      u32 apc_ptr = apc_queue.HeadObjectAddress();
       bool needs_freeing = apc->kernel_routine == XAPC::kDummyKernelRoutine;
 
       kernel::RemoveEntryList(&apc->list_entry, mem);

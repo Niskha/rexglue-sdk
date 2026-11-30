@@ -687,6 +687,55 @@ void StoreHostResult(PPCContext& ctx, u8* base, u32 hidden_pointer, const RetT& 
 }
 
 /**
+ * Reads the guest addresses of the pointer arguments of a call, 0 for every other argument.
+ */
+template <auto Func, typename... TArgs>
+std::array<u32, sizeof...(TArgs)> PointerArgumentAddresses(const PPCContext& ctx, u8* base,
+                                                           const std::tuple<TArgs...>&) noexcept {
+  std::array<u32, sizeof...(TArgs)> addresses{};
+  [&]<size_t... I>(std::index_sequence<I...>) {
+    (
+        [&] {
+          using T = std::tuple_element_t<I, std::tuple<TArgs...>>;
+          if constexpr (std::is_pointer_v<T> || MappedPtrType<T>) {
+            addresses[I] = static_cast<u32>(ArgTranslator::GetIntegerArgumentValue(
+                ctx, base, ArgPlaceT<Func, static_cast<int>(I)>::value.slot));
+          }
+        }(),
+        ...);
+  }(std::index_sequence_for<TArgs...>{});
+  return addresses;
+}
+
+/**
+ * Converts a host pointer a native function returned to a guest address. With folded guest views
+ * (Emscripten) aliased addresses share a host byte, so the address is taken in the range of the
+ * first pointer argument that reaches it: the result of memcpy, strchr and the like derives from
+ * an argument, and natively it comes back in that argument's view. Otherwise, and natively, it is
+ * the plain reverse translation.
+ *
+ * @param pointer_arguments The guest addresses of the pointer arguments, 0 for other arguments.
+ */
+template <size_t N>
+u32 HostResultToGuest(u8* base, const void* result,
+                      const std::array<u32, N>& pointer_arguments) noexcept {
+  if constexpr (rex::memory::detail::kFoldedGuestViews) {
+    if (result) {
+      for (const u32 hint : pointer_arguments) {
+        if (!hint) {
+          continue;
+        }
+        const u32 guest = rex::memory::HostPtrToGuestLike(base, result, hint);
+        if (rex::memory::detail::FoldedRange(guest) == rex::memory::detail::FoldedRange(hint)) {
+          return guest;
+        }
+      }
+    }
+  }
+  return rex::memory::HostPtrToGuest(base, result);
+}
+
+/**
  * Calls a native function with arguments read from the register file.
  *
  * @tparam StopAtEntry False to skip the stop check before the call, for a release that must
@@ -709,6 +758,14 @@ __attribute__((noinline)) void GuestToHostThunk(PPCContext& ctx, u8* base) {
 
   if constexpr (std::is_same_v<RetT, void>) {
     std::apply(Func, args);
+  } else if constexpr (std::is_pointer_v<RetT> && rex::memory::detail::kFoldedGuestViews) {
+    // Read before the call, which may reuse the argument registers through the thread context.
+    const auto pointer_arguments = PointerArgumentAddresses<Func>(ctx, base, args);
+    auto v = std::apply(Func, args);
+
+    asm volatile("" ::: "memory");
+
+    ctx.r3.u64 = HostResultToGuest(base, reinterpret_cast<const void*>(v), pointer_arguments);
   } else {
     auto v = std::apply(Func, args);
 

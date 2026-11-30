@@ -399,6 +399,27 @@ constexpr u32 FoldedViewOffset(u32 guest_addr) noexcept {
   return 0x1000u - 0x40000000u;  // physical 4 KiB pages, from 0x1000
 }
 
+/**
+ * Numbers the guest ranges FoldedViewOffset folds as one: virtual, GPU writeback, XEX, XEX alias,
+ * and the 0xA0000000, 0xC0000000 and 0xE0000000 physical views. Several ranges share a fold offset
+ * of 0, so the offset alone does not identify a range.
+ */
+constexpr u32 FoldedRange(u32 guest_addr) noexcept {
+  if (guest_addr < 0x7F000000u)
+    return 0;
+  if (guest_addr < 0x80000000u)
+    return 1;
+  if (guest_addr < 0x90000000u)
+    return 2;
+  if (guest_addr < 0xA0000000u)
+    return 3;
+  if (guest_addr < 0xC0000000u)
+    return 4;
+  if (guest_addr < 0xE0000000u)
+    return 5;
+  return 6;
+}
+
 /** FoldedViewOffset by the address's top byte: one table load instead of a branch chain. */
 inline constexpr std::array<u32, 256> kFoldedViewTable = [] {
   std::array<u32, 256> table{};
@@ -446,6 +467,29 @@ constexpr u32 RemovePhysicalHostOffset(std::size_t host_offset) noexcept {
   }
 }
 
+/**
+ * Inverts PhysicalHostOffset into the alias range of a guest address the host offset derives from.
+ * With folded views several guest addresses share one host byte, and RemovePhysicalHostOffset can
+ * only return the canonical one. When the range of hint reaches the byte, this returns the address
+ * in that range instead, so a pointer the host derived from a guest pointer goes back in the view
+ * the guest used. Natively every view has its own host range and this equals
+ * RemovePhysicalHostOffset.
+ *
+ * @param host_offset The host address minus the virtual base.
+ * @param hint A guest address in the range to prefer, such as the guest pointer the host pointer
+ *             was derived from.
+ */
+constexpr u32 RemovePhysicalHostOffsetLike(std::size_t host_offset, u32 hint) noexcept {
+  if constexpr (kFoldedGuestViews) {
+    // The address in hint's range that folds onto the byte, if that range reaches it.
+    const u32 candidate = static_cast<u32>(host_offset) - kFoldedViewTable[hint >> 24];
+    if (FoldedRange(candidate) == FoldedRange(hint)) {
+      return candidate;
+    }
+  }
+  return RemovePhysicalHostOffset(host_offset);
+}
+
 }  // namespace rex::memory::detail
 
 namespace rex::memory {
@@ -475,6 +519,22 @@ inline u32 HostPtrToGuest(const u8* base, const void* host_address) noexcept {
   }
   return detail::RemovePhysicalHostOffset(reinterpret_cast<std::size_t>(host_address) -
                                           reinterpret_cast<std::size_t>(base));
+}
+
+/**
+ * Translates a host pointer back to its guest address in the alias range of hint when that range
+ * reaches it (RemovePhysicalHostOffsetLike), otherwise as HostPtrToGuest does.
+ *
+ * @param host_address The host pointer, null for no address.
+ * @param hint A guest address in the range to prefer.
+ * @return The guest address, 0 for a null pointer.
+ */
+inline u32 HostPtrToGuestLike(const u8* base, const void* host_address, u32 hint) noexcept {
+  if (host_address == nullptr) {
+    return 0;
+  }
+  return detail::RemovePhysicalHostOffsetLike(
+      reinterpret_cast<std::size_t>(host_address) - reinterpret_cast<std::size_t>(base), hint);
 }
 
 /** The host base of guest memory, which translates between guest virtual and host addresses. */

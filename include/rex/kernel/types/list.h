@@ -65,6 +65,17 @@ u32 GuestListAddress(X_LIST_ENTRY* ptr, VirtualTranslator context) {
 }
 
 /**
+ * Returns the guest address of an initialized list head as the list records it: the back link of
+ * its first entry, or its own forward link when empty. Unlike reverse translation this is the
+ * address the guest used even where several guest addresses share one host byte (folded views in
+ * the browser build), so links written with it match the guest's own comparisons.
+ */
+template <typename VirtualTranslator>
+u32 GuestHeadAddress(X_LIST_ENTRY* list_head, VirtualTranslator context) {
+  return HostListEntry(list_head->flink_ptr, context)->blink_ptr;
+}
+
+/**
  * Resets a list head to an empty list.
  *
  * @param context The translator, or the guest address of the list head as an unsigned integer.
@@ -149,9 +160,14 @@ void InsertTailList(u32 list_head, u32 entry, VirtualTranslator context) {
                  context);
 }
 
+/**
+ * Links an entry at the tail of a list. The entry's guest address comes from reverse translation,
+ * which gives the canonical alias for an entry in an aliased view; pass the guest address to the
+ * overload above when the entry may be in one.
+ */
 template <typename VirtualTranslator>
 void InsertTailList(X_LIST_ENTRY* list_head, X_LIST_ENTRY* entry, VirtualTranslator context) {
-  InsertTailList(list_head, GuestListAddress(list_head, context), entry,
+  InsertTailList(list_head, GuestHeadAddress(list_head, context), entry,
                  GuestListAddress(entry, context), context);
 }
 
@@ -182,9 +198,13 @@ void InsertHeadList(u32 list_head, X_LIST_ENTRY* entry, VirtualTranslator contex
                  GuestListAddress(entry, context), context);
 }
 
+/**
+ * Links an entry at the head of a list. The entry's guest address comes from reverse translation,
+ * as for InsertTailList with host pointers.
+ */
 template <typename VirtualTranslator>
 void InsertHeadList(X_LIST_ENTRY* list_head, X_LIST_ENTRY* entry, VirtualTranslator context) {
-  InsertHeadList(list_head, GuestListAddress(list_head, context), entry,
+  InsertHeadList(list_head, GuestHeadAddress(list_head, context), entry,
                  GuestListAddress(entry, context), context);
 }
 
@@ -220,7 +240,13 @@ struct X_TYPED_LIST : public X_LIST_ENTRY {
       return *this;
     }
 
-    bool operator!=(u32 other_ptr) const { return current_entry != other_ptr; }
+    /**
+     * Compares host addresses: the head's guest address may be any alias of it, while its entries
+     * link back with the one the guest used.
+     */
+    bool operator!=(const X_LIST_ENTRY* list_head) const {
+      return vt->template TranslateVirtual<X_LIST_ENTRY*>(current_entry) != list_head;
+    }
 
     TObject& operator*() {
       return *ListEntryObject(vt->template TranslateVirtual<X_LIST_ENTRY*>(current_entry));
@@ -239,7 +265,7 @@ struct X_TYPED_LIST : public X_LIST_ENTRY {
       return ForwardIterator<VirtualTranslator>{vt, list_head->flink_ptr};
     }
 
-    u32 end() { return vt->HostToGuestVirtual(list_head); }
+    const X_LIST_ENTRY* end() { return list_head; }
   };
 
   template <typename VirtualTranslator>
@@ -265,6 +291,25 @@ struct X_TYPED_LIST : public X_LIST_ENTRY {
     InsertTailList(this, ObjectListEntry(entry), translator);
   }
 
+  /**
+   * Links an object at the head of the list by its guest address, which keeps the alias the guest
+   * used for it.
+   */
+  template <typename VirtualTranslator>
+  void InsertHead(TObject* entry, u32 entry_guest, VirtualTranslator translator) {
+    InsertHeadList(static_cast<X_LIST_ENTRY*>(this), GuestHeadAddress(this, translator),
+                   ObjectListEntry(entry), entry_guest + static_cast<u32>(EntryListOffset),
+                   translator);
+  }
+
+  /** Links an object at the tail of the list by its guest address, as InsertHead does. */
+  template <typename VirtualTranslator>
+  void InsertTail(TObject* entry, u32 entry_guest, VirtualTranslator translator) {
+    InsertTailList(static_cast<X_LIST_ENTRY*>(this), GuestHeadAddress(this, translator),
+                   ObjectListEntry(entry), entry_guest + static_cast<u32>(EntryListOffset),
+                   translator);
+  }
+
   template <typename VirtualTranslator>
   bool empty(VirtualTranslator vt) const {
     return vt->template TranslateVirtual<X_LIST_ENTRY*>(flink_ptr) == this;
@@ -275,6 +320,12 @@ struct X_TYPED_LIST : public X_LIST_ENTRY {
   TObject* HeadObject(VirtualTranslator vt) {
     return ListEntryObject(vt->template TranslateVirtual<X_LIST_ENTRY*>(flink_ptr));
   }
+
+  /**
+   * Returns the guest address of the first object, which must exist, as the list links it: the
+   * address it was inserted with, not a reverse translation.
+   */
+  u32 HeadObjectAddress() const { return flink_ptr - static_cast<u32>(EntryListOffset); }
 };
 
 }  // namespace rex::kernel
