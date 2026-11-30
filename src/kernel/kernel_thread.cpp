@@ -454,7 +454,7 @@ X_STATUS KernelThread::Create() {
   }
 
   rex::platform::Thread::CreationParameters params;
-  params.stack_size = 16_MiB;
+  params.stack_size = size_t{runtime_->GetKernelSettings().guest_host_stack_kib.Get()} * 1024;
   params.create_suspended = true;
   host_slot_ = std::make_shared<HostSlot>(registry_->GetHostFence());
   auto thread = rex::platform::Thread::Create(params, [this, slot = host_slot_]() {

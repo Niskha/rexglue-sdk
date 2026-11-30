@@ -553,8 +553,9 @@ function (rexglue_configure_target target_name)
     # The browser build links every module into the executable (REX_STATIC_MODULES) and has no
     # runtime files to stage. The folded guest window takes about 3 GiB, so linear memory grows to
     # the wasm32 maximum. main() runs on a pthread so the JavaScript main thread stays free to start
-    # workers, which it cannot do while guest code blocks it. The project chooses the environment
-    # (Node or the browser) and file system.
+    # workers, which it cannot do while guest code blocks it. STACK_OVERFLOW_CHECK=2 traps any
+    # overflow of a thread's linear-memory stack before it overwrites the heap next to it, at no
+    # measurable cost. The project chooses the environment (Node or the browser) and file system.
     rexglue_apply_target_settings(${target_name})
     rexglue_link_host_allocator(${target_name})
     rexglue_link_static_modules(${target_name})
@@ -566,6 +567,7 @@ function (rexglue_configure_target target_name)
       -sSTACK_SIZE=1MB
       -sPTHREAD_POOL_SIZE=32
       -sPROXY_TO_PTHREAD=1
+      -sSTACK_OVERFLOW_CHECK=2
     )
     return()
   endif ()

@@ -28,6 +28,12 @@ class REX_KERNEL_API KernelSettings final : public SettingOwner {
               kLockedInGame);
   REX_SETTING(std::string, debug_text_encoding, "utf8",
               "Encoding of narrow debug text of the title", Allowed("utf8", "shift_jis"));
+  // Host stack of each guest thread. Recompiled code keeps the guest stack in guest memory, so the
+  // host stack only holds host frames (at most about 40 KiB measured natively). Natively it is a
+  // lazy reservation; in the browser build it is allocated from linear memory beside the guest
+  // window, so it defaults smaller there, where stack overflow checks trap an overflow.
+  REX_SETTING(u32, guest_host_stack_kib, REX_PLATFORM_EMSCRIPTEN ? 1024 : 16384,
+              "Host stack of each guest thread in KiB", Range{64, 65536}, kLockedInGame);
 
   KernelSettings();
 };

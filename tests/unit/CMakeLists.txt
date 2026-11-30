@@ -18,6 +18,7 @@ add_executable(
   hid/virtual_key_test.cpp
   kernel/heap_allocation_test.cpp
   kernel/aliased_address_test.cpp
+  kernel/guest_host_stack_test.cpp
   kernel/access_violation_test.cpp
   kernel/memory_budget_test.cpp
   kernel/kernel_pool_test.cpp

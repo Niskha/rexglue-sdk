@@ -19,6 +19,7 @@ add_executable(
   ${_unit}/kernel/guest_memory_test.cpp
   ${_unit}/kernel/memory_view_test.cpp
   ${_unit}/kernel/aliased_address_test.cpp
+  ${_unit}/kernel/guest_host_stack_test.cpp
   ${_unit}/kernel/threads_test.cpp
   ${_unit}/kernel/thread_wait_test.cpp
   ${_unit}/kernel/sync_test.cpp
@@ -83,6 +84,7 @@ target_link_options(
   -sSTACK_SIZE=1MB
   -sPTHREAD_POOL_SIZE=16
   -sPROXY_TO_PTHREAD=1
+  -sSTACK_OVERFLOW_CHECK=2
   -sEXIT_RUNTIME=1
   -sENVIRONMENT=node
 )
