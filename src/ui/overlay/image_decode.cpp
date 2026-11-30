@@ -1,5 +1,9 @@
 #include "ui/overlay/image_decode.h"
 
+// Private to this file (STB_IMAGE_STATIC): a static link (Emscripten) of a
+// project that compiles its own stb_image would otherwise define every stbi_
+// function twice.
+#define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_STDIO
 #define STBI_ONLY_PNG
