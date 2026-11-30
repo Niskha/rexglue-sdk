@@ -313,6 +313,7 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
   }
   return true;
 #elif !REX_PLATFORM_LINUX
+  (void)base_address;
   access_out = PageAccess::kNoAccess;
   length = 0;
   return false;

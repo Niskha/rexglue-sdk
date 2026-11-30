@@ -103,6 +103,44 @@ struct FPSCRPlatform {
   static constexpr void InitHostExceptions(u32& csr) noexcept { csr &= ~kExceptionMask; }
 };
 
+#elif defined(__wasm__)
+
+/**
+ * Software-only control word for WebAssembly, which has no floating point control register:
+ * arithmetic always rounds to nearest and never flushes denormals. The word is kept per thread so
+ * guest code reads back the rounding and flush modes it set, but setting them does not change how
+ * the host computes. Guest code that depends on directed rounding or flush to zero therefore
+ * computes differently from the console.
+ */
+struct FPSCRPlatform {
+  static constexpr size_t kRoundShift = 0;                  /**< Rounding field shift. */
+  static constexpr size_t kRoundMaskVal = 3 << kRoundShift; /**< Rounding field mask. */
+  static constexpr size_t kFlushMask = 1 << 2;              /**< Flush to zero bit. */
+  /** Stored rounding bits indexed by the PowerPC FPSCR RN field: the RN value itself. */
+  static constexpr size_t kGuestToHost[] = {0, 1, 2, 3};
+  /** PowerPC FPSCR RN values indexed by the stored rounding field. */
+  static constexpr u32 kHostToGuest[] = {0, 1, 2, 3};
+  /** No traps exist to mask. */
+  static constexpr u32 kExceptionMask = 0;
+  /** The kExceptionMask bits when every exception is masked. */
+  static constexpr u32 kExceptionsMasked = 0;
+
+  /** Reads the software control word. */
+  static inline u32 GetCSR() noexcept { return Word(); }
+
+  /** Writes the software control word. Does not affect host arithmetic. */
+  static inline void SetCSR(u32 csr) noexcept { Word() = csr; }
+
+  /** No floating point traps exist in WebAssembly. */
+  static constexpr void InitHostExceptions(u32& /*csr*/) noexcept {}
+
+ private:
+  static inline u32& Word() noexcept {
+    static thread_local u32 word = 0;
+    return word;
+  }
+};
+
 #else
 #error "Missing implementation for FPSCR."
 #endif

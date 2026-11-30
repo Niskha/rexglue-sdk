@@ -112,7 +112,7 @@ elseif (UNIX)
     PRIVATE clock_posix.cpp
             dbg_posix.cpp
             dynlib_posix.cpp
-            crash_posix.cpp
+            $<IF:$<BOOL:${EMSCRIPTEN}>,crash_emscripten.cpp,crash_posix.cpp>
             exception_handler_posix.cpp
             fiber_posix.cpp
             instance_lock_posix.cpp

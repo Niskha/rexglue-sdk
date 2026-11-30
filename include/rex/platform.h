@@ -27,6 +27,10 @@
 #elif defined(__gnu_linux__)
 #define REX_PLATFORM_GNU_LINUX 1
 #define REX_PLATFORM_LINUX 1
+#elif defined(__EMSCRIPTEN__)
+// WebAssembly in a browser or Node. POSIX-like through Emscripten's libc, but
+// without mmap aliasing, signals or ucontext; see the emscripten branch notes.
+#define REX_PLATFORM_EMSCRIPTEN 1
 #else
 #error Unsupported target OS.
 #endif
@@ -50,6 +54,9 @@
 #ifndef REX_PLATFORM_LINUX
 #define REX_PLATFORM_LINUX 0
 #endif
+#ifndef REX_PLATFORM_EMSCRIPTEN
+#define REX_PLATFORM_EMSCRIPTEN 0
+#endif
 
 #if defined(__GNUC__) && !defined(__clang__)
 #define REX_COMPILER_GNUC 1
@@ -59,6 +66,10 @@
 #define REX_ARCH_AMD64 1
 #elif defined(_M_ARM64) || defined(__aarch64__)
 #define REX_ARCH_ARM64 1
+#elif defined(__wasm32__)
+// 32-bit pointers. Guest memory fits because Emscripten builds fold the
+// aliased guest views into one window below 4 GiB.
+#define REX_ARCH_WASM32 1
 #elif defined(_M_IX86) || defined(__i386__) || defined(_M_ARM) || defined(__arm__)
 #error ReX is not supported on 32 bit platforms.
 #endif

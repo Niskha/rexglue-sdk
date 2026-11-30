@@ -103,6 +103,8 @@ void LogRegisters(const HostThreadContext& context) {
   for (u32 i = 0; i < 31; ++i) {
     Line("    x{:<2} = {:#018x}", i, context.x[i]);
   }
+#else
+  (void)context;  // no host registers to report (wasm)
 #endif
 }
 
@@ -112,6 +114,7 @@ void LogStackCodeAddresses(const HostThreadContext& context) {
 #elif REX_ARCH_ARM64
   const u64 sp = context.sp;
 #else
+  (void)context;
   const u64 sp = 0;
 #endif
   if (!sp || sp % sizeof(u64)) {
@@ -126,7 +129,7 @@ void LogStackCodeAddresses(const HostThreadContext& context) {
   u32 found = 0;
   for (u64 slot = sp; slot + sizeof(u64) <= limit && found < kStackScanHits; slot += sizeof(u64)) {
     u64 value = 0;
-    std::memcpy(&value, std::bit_cast<const void*>(slot), sizeof(value));
+    std::memcpy(&value, reinterpret_cast<const void*>(static_cast<uintptr_t>(slot)), sizeof(value));
     if (!value) {
       continue;
     }

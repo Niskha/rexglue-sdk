@@ -265,7 +265,8 @@ void* AllocBlock(size_t size, size_t align, detail::AllocType type) noexcept {
     return nullptr;
   }
   const size_t effective = align > kHeaderSize ? align : kHeaderSize;
-  if (size > kSizeMask || size > SIZE_MAX - effective - kHeaderSize) {
+  // Compared as u64: on 32-bit targets size_t cannot exceed kSizeMask at all.
+  if (static_cast<u64>(size) > kSizeMask || size > SIZE_MAX - effective - kHeaderSize) {
     return nullptr;
   }
   const size_t offset = effective;

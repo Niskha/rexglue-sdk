@@ -14,7 +14,7 @@
 #include <rex/platform/thread.h>
 #include <rex/platform/sync.h>
 
-static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only");
+static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN, "This file is POSIX-only");
 
 #include <signal.h>
 
@@ -48,7 +48,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
 #include <cstdio>
 
 #include <mach/mach.h>
-#else
+#elif !defined(__EMSCRIPTEN__)
 #include <sys/eventfd.h>
 #endif
 #include <sys/socket.h>
@@ -247,6 +247,8 @@ void WidenProcessAffinity() {}
 u32 GetCallerSystemThreadID() {
 #if defined(__APPLE__)
   return static_cast<u32>(pthread_mach_thread_np(pthread_self()));
+#elif defined(__EMSCRIPTEN__)
+  return static_cast<u32>(gettid());
 #else
   return static_cast<u32>(syscall(SYS_gettid));
 #endif
@@ -718,7 +720,8 @@ class PosixCondition<Event> : public PosixConditionBase {
     if (poll_read_ != -1) {
       return poll_read_;
     }
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__EMSCRIPTEN__)
+    // No eventfd on these hosts: a nonblocking pipe gives the same pollable fd.
     int ends[2];
     if (pipe(ends) != 0) {
       return -1;
@@ -1277,6 +1280,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
 #if REX_PLATFORM_ANDROID
     int result = sigqueue(pthread_gettid_np(thread_),
                           GetSystemSignal(SignalType::kThreadUserCallback), value);
+#elif REX_PLATFORM_EMSCRIPTEN
+    // Emscripten cannot signal another thread, so there is no asynchronous
+    // delivery yet: report failure through the warning below instead of
+    // silently dropping the callback. Browser threading is a later stage.
+    (void)value;
+    int result = ENOSYS;
 #else
     int result = pthread_sigqueue(thread_, GetSystemSignal(SignalType::kThreadUserCallback), value);
 #endif

@@ -92,6 +92,11 @@ target_include_directories(
             $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/simde/simde>
             $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+if (EMSCRIPTEN)
+  # simde's Emscripten path uses macros the toolchain marks deprecated; treat it
+  # as a system header so -Werror applies only to SDK code.
+  set_target_properties(simde PROPERTIES SYSTEM TRUE)
+endif ()
 
 #=============================================================================
 # Compiled libraries (vendored sources)
@@ -209,8 +214,14 @@ endif ()
 # SDL3 - Cross-platform media layer
 #=============================================================================
 set(SDL_INSTALL ON)
-set(SDL_SHARED ON)
-set(SDL_STATIC OFF)
+if (EMSCRIPTEN)
+  # Emscripten has no shared libraries; SDL disables its shared build there.
+  set(SDL_SHARED OFF)
+  set(SDL_STATIC ON)
+else ()
+  set(SDL_SHARED ON)
+  set(SDL_STATIC OFF)
+endif ()
 set(SDL_TEST OFF)
 set(SDL_TEST_LIBRARY OFF)
 set(SDL_UNIX_CONSOLE_BUILD ON)
@@ -664,6 +675,12 @@ if (IS_ARM64)
 endif ()
 
 target_include_directories(libavcodec BEFORE PRIVATE "${FFMPEG_OVERLAY_BUILD_DIR}")
+if (EMSCRIPTEN)
+  # FFmpeg's config.h has no WebAssembly entry; the overlay config.h must be
+  # found before the one in the FFmpeg source root.
+  target_include_directories(libavutil BEFORE PRIVATE "${FFMPEG_OVERLAY_SRC_DIR}/emscripten")
+  target_include_directories(libavcodec BEFORE PRIVATE "${FFMPEG_OVERLAY_SRC_DIR}/emscripten")
+endif ()
 
 target_include_directories(
   libavcodec

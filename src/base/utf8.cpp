@@ -150,8 +150,11 @@ std::string utf8_upper_ascii(const std::string_view view) {
 namespace {
 template <bool LOWER>
 inline size_t HashFNV1a(const std::string_view view) {
-  const size_t offset_basis = 0xCBF29CE484222325ull;
-  const size_t prime = 0x00000100000001B3ull;
+  // 64-bit FNV-1a where size_t is 64 bits, 32-bit FNV-1a otherwise (wasm32).
+  // In-memory container hash only, so the width may differ per target.
+  constexpr bool kWide = sizeof(size_t) == 8;
+  const size_t offset_basis = kWide ? static_cast<size_t>(0xCBF29CE484222325ull) : 0x811C9DC5u;
+  const size_t prime = kWide ? static_cast<size_t>(0x00000100000001B3ull) : 0x01000193u;
   auto work = [](size_t hash, u8 byte_of_data) {
     hash ^= byte_of_data;
     hash *= prime;

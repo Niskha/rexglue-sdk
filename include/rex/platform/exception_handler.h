@@ -369,6 +369,7 @@ class Exception {
 #elif REX_ARCH_ARM64
     thread_context_->pc = pc;
 #else
+    (void)pc;
     REX_ASSERT_ALWAYS();
 #endif  // REX_ARCH
   }

@@ -123,8 +123,9 @@ elseif (CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
   endif ()
 endif ()
 
-# Require a 64 bit architecture
-if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+# Require a 64 bit architecture. Emscripten (wasm32) is the exception: it folds
+# the aliased guest views into a window that fits 32-bit pointers.
+if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8 AND NOT EMSCRIPTEN)
   message(FATAL_ERROR "ReXGlue only supports 64-bit architectures (x86_64 or ARM64)")
 endif ()
 
@@ -150,9 +151,18 @@ if (NOT WIN32)
 endif ()
 
 # Global compile options
+# WebAssembly has no rounding-mode control or floating-point exception flags,
+# so clang rejects -ffp-model=strict there. Precise without contraction keeps
+# value-safe semantics but assumes round-to-nearest.
+if (EMSCRIPTEN)
+  set(REXGLUE_FP_MODEL_FLAGS -ffp-contract=off)  # clang default model is precise
+else ()
+  set(REXGLUE_FP_MODEL_FLAGS -ffp-model=strict)
+endif ()
+
 add_compile_options(
   -fno-strict-aliasing
-  -ffp-model=strict
+  ${REXGLUE_FP_MODEL_FLAGS}
   $<$<CONFIG:DEBUG>:-g>
   $<$<CONFIG:DEBUG>:-O0>
   $<$<CONFIG:RELEASE>:-O3>
@@ -301,23 +311,34 @@ add_compile_options(
   -Wall -Wextra -Wshadow -Wshadow-field -Wshadow-field-in-constructor-modified -Werror
 )
 
-add_subdirectory(src/base)
-add_subdirectory(src/xenos)
-add_subdirectory(src/ppc)
-add_subdirectory(src/filesystem)
-add_subdirectory(src/gpu)
-add_subdirectory(src/gpu/xenos)
-add_subdirectory(src/apu)
-add_subdirectory(src/hid)
-add_subdirectory(src/ui)
-add_subdirectory(src/kernel)
-add_subdirectory(src/xam)
-add_subdirectory(src/xbdm)
-add_subdirectory(src/app)
-add_subdirectory(src/codegen)
-add_subdirectory(src/rexglue)
-rexglue_group_object_libraries()
-include(cmake/rexglue_sdk.cmake)
+if (EMSCRIPTEN)
+  # Browser port, first stage: only the runtime core. Graphics, audio, input,
+  # UI, XAM/XBDM and the app layer need browser backends first, and codegen and
+  # the rexglue tool are host tools that a native build provides.
+  add_subdirectory(src/base)
+  add_subdirectory(src/xenos)
+  add_subdirectory(src/ppc)
+  add_subdirectory(src/filesystem)
+  add_subdirectory(src/kernel)
+else ()
+  add_subdirectory(src/base)
+  add_subdirectory(src/xenos)
+  add_subdirectory(src/ppc)
+  add_subdirectory(src/filesystem)
+  add_subdirectory(src/gpu)
+  add_subdirectory(src/gpu/xenos)
+  add_subdirectory(src/apu)
+  add_subdirectory(src/hid)
+  add_subdirectory(src/ui)
+  add_subdirectory(src/kernel)
+  add_subdirectory(src/xam)
+  add_subdirectory(src/xbdm)
+  add_subdirectory(src/app)
+  add_subdirectory(src/codegen)
+  add_subdirectory(src/rexglue)
+  rexglue_group_object_libraries()
+  include(cmake/rexglue_sdk.cmake)
+endif ()
 
 # Add tests subdirectory if tests are enabled. EXCLUDE_FROM_ALL keeps the test targets out of the
 # default target and out of install, and the rexglue_tests target builds them.
@@ -342,6 +363,12 @@ message(STATUS "  GPU: D3D12=${REXGLUE_GPU_D3D12} Vulkan=ON")
 message(STATUS "  Tracy: ${REXGLUE_ENABLE_TRACY}")
 message(STATUS "  Perf Counters: ${REXGLUE_ENABLE_PERF_COUNTERS}")
 message(STATUS "===========================================")
+
+if (EMSCRIPTEN)
+  # The core-only browser build is not packaged: export and install rules name
+  # every module, most of which it does not build yet.
+  return()
+endif ()
 
 include(cmake/rexglue_export_targets.cmake)
 
