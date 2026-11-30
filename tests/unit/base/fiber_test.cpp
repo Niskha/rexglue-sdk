@@ -16,6 +16,9 @@
 
 using rex::platform::Fiber;
 
+#if !REX_PLATFORM_EMSCRIPTEN
+// WebAssembly has no context switch, so only thread fibers exist there (tests/wasm/threading_test).
+
 // Fiber entry functions cannot capture closures, so these are globals.
 static Fiber* g_main = nullptr;
 static int g_count = 0;
@@ -42,6 +45,7 @@ REX_TEST_CASE("rex::platform::Fiber switches context", "[base][fiber]") {
   g_main->Destroy();
   g_main = nullptr;
 }
+#endif
 
 REX_TEST_CASE(
     "rex::platform::Fiber destroying another thread's fiber keeps the caller's current fiber",

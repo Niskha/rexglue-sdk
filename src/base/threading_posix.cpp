@@ -14,7 +14,8 @@
 #include <rex/platform/thread.h>
 #include <rex/platform/sync.h>
 
-static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN, "This file is POSIX-only");
+static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN,
+              "This file is POSIX-only");
 
 #include <signal.h>
 
@@ -25,6 +26,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN,
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
+#include <cstring>
 #include <ctime>
 #include <deque>
 #include <functional>
@@ -48,7 +50,9 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN,
 #include <cstdio>
 
 #include <mach/mach.h>
-#elif !defined(__EMSCRIPTEN__)
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten/threading.h>
+#else
 #include <sys/eventfd.h>
 #endif
 #include <sys/socket.h>
@@ -150,6 +154,15 @@ inline timespec DurationToTimeSpec(std::chrono::duration<Rep, Period> duration) 
   auto div = ldiv(nanoseconds.count(), 1000000000L);
   return timespec{div.quot, div.rem};
 }
+
+/**
+ * Whether a signal can interrupt another thread where it runs. Emscripten's pthread_kill reports
+ * success but runs the handler only when the target next blocks, and without a register context,
+ * so suspend and redirect, which inspect the interrupted PC, are refused there. Callers already
+ * fall back to cooperative handling: KernelThread defers the suspend or stop to its next CheckStop,
+ * and queued user callbacks run in the target's next alertable wait.
+ */
+constexpr bool kSignalsInterruptThreads = !REX_PLATFORM_EMSCRIPTEN;
 
 /** Signals that interrupt a thread, mapped onto SIGRTMIN through SIGRTMAX. */
 enum class SignalType : u8 { kThreadSuspend, kThreadUserCallback, kCount };
@@ -1131,6 +1144,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
         std::lock_guard<std::mutex> lock(android_pre_api_26_name_mutex_);
         rex::copy_truncating(result.data(), android_pre_api_26_name_, result.size());
       }
+#elif REX_PLATFORM_EMSCRIPTEN
+      std::lock_guard<std::mutex> name_lock(emscripten_name_mutex_);
+      std::memcpy(result.data(), emscripten_name_, sizeof(emscripten_name_));
 #else
       if (pthread_getname_np(thread_, result.data(), result.size() - 1) != 0) {
         REX_ASSERT_ALWAYS();
@@ -1149,6 +1165,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
       if (pthread_equal(thread_, pthread_self())) {
         pthread_setname_np(std::string(name).c_str());
       }
+#elif REX_PLATFORM_EMSCRIPTEN
+      StoreEmscriptenName(name);
+      emscripten_set_thread_name(thread_, std::string(name).c_str());
 #else
       pthread_setname_np(thread_, std::string(name).c_str());
 #endif
@@ -1157,6 +1176,20 @@ class PosixCondition<Thread> : public PosixConditionBase {
 #endif
     }
   }
+
+#if REX_PLATFORM_EMSCRIPTEN
+  /**
+   * Keeps the name in this object: Emscripten's libc has no pthread_setname_np or
+   * pthread_getname_np, and emscripten_set_thread_name only labels the worker for the browser's
+   * developer tools. Truncated to 15 characters like Linux thread names.
+   */
+  void StoreEmscriptenName(const std::string_view name) {
+    std::lock_guard<std::mutex> lock(emscripten_name_mutex_);
+    const size_t length = std::min(name.size(), sizeof(emscripten_name_) - 1);
+    std::memcpy(emscripten_name_, name.data(), length);
+    emscripten_name_[length] = '\0';
+  }
+#endif
 
 #if REX_PLATFORM_ANDROID
   void SetAndroidPreAPI26Name(const std::string_view name) {
@@ -1176,8 +1209,8 @@ class PosixCondition<Thread> : public PosixConditionBase {
 
   u64 GetAffinityMask() const {
     WaitStarted();
-#if defined(__APPLE__)
-    // macOS has no pthread affinity masks, so every logical processor is reported.
+#if defined(__APPLE__) || REX_PLATFORM_EMSCRIPTEN
+    // macOS and Emscripten have no pthread affinity masks, so every logical processor is reported.
     auto cpu_count = std::min<u32>(GetLogicalProcessorCount(), 64);
     if (cpu_count == 64) {
       return std::numeric_limits<u64>::max();
@@ -1206,8 +1239,8 @@ class PosixCondition<Thread> : public PosixConditionBase {
 
   void SetAffinityMask(u64 mask) const {
     WaitStarted();
-#if defined(__APPLE__)
-    // macOS has no pthread affinity masks, so this does nothing.
+#if defined(__APPLE__) || REX_PLATFORM_EMSCRIPTEN
+    // macOS and Emscripten have no pthread affinity masks, so this does nothing.
     (void)mask;
 #else
     cpu_set_t cpu_set;
@@ -1281,11 +1314,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
     int result = sigqueue(pthread_gettid_np(thread_),
                           GetSystemSignal(SignalType::kThreadUserCallback), value);
 #elif REX_PLATFORM_EMSCRIPTEN
-    // Emscripten cannot signal another thread, so there is no asynchronous
-    // delivery yet: report failure through the warning below instead of
-    // silently dropping the callback. Browser threading is a later stage.
+    // The signal would only interrupt a blocking call. Object waits and alertable sleeps watch
+    // waiter_, woken above, and run the callback in the target's next alertable wait. An alertable
+    // WaitSockets blocks in ppoll instead and is not ended early (a documented limitation). No
+    // signal is sent (kSignalsInterruptThreads).
     (void)value;
-    int result = ENOSYS;
+    int result = 0;
 #else
     int result = pthread_sigqueue(thread_, GetSystemSignal(SignalType::kThreadUserCallback), value);
 #endif
@@ -1389,6 +1423,9 @@ class PosixCondition<Thread> : public PosixConditionBase {
     }
     WaitStarted();
     bool is_current_thread = pthread_self() == thread_;
+    if (!kSignalsInterruptThreads && !is_current_thread) {
+      return false;
+    }
     std::unique_lock lock(state_mutex_);
     if (state_ == State::kFinished) {
       return false;
@@ -1412,7 +1449,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
 
   bool SuspendIf(Thread::RedirectFilter filter, void* context) {
     WaitStarted();
-    if (pthread_equal(thread_, pthread_self())) {
+    if (!kSignalsInterruptThreads || pthread_equal(thread_, pthread_self())) {
       return false;
     }
     std::lock_guard redirect_lock(redirect_mutex_);
@@ -1473,7 +1510,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
 
   bool Redirect(Thread::RedirectFilter filter, void* context, void (*target)()) {
     WaitStarted();
-    if (pthread_equal(thread_, pthread_self())) {
+    if (!kSignalsInterruptThreads || pthread_equal(thread_, pthread_self())) {
       return false;
     }
     std::lock_guard lock(redirect_mutex_);
@@ -1610,6 +1647,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
 #if REX_PLATFORM_ANDROID
   mutable std::mutex android_pre_api_26_name_mutex_;
   char android_pre_api_26_name_[16];
+#endif
+#if REX_PLATFORM_EMSCRIPTEN
+  mutable std::mutex emscripten_name_mutex_;
+  char emscripten_name_[16] = {};
 #endif
 };
 
@@ -2174,6 +2215,11 @@ void Thread::Exit(int exit_code) {
 void SetCurrentThreadName(const std::string_view name) {
 #if defined(__APPLE__)
   pthread_setname_np(std::string(name).c_str());
+#elif REX_PLATFORM_EMSCRIPTEN
+  if (g_current_thread_condition) {
+    g_current_thread_condition->StoreEmscriptenName(name);
+  }
+  emscripten_set_thread_name(pthread_self(), std::string(name).c_str());
 #else
   pthread_setname_np(pthread_self(), std::string(name).c_str());
 #endif

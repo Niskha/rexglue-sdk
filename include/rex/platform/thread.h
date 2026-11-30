@@ -345,6 +345,10 @@ struct REX_API Fiber {
   bool is_thread_fiber_ = false;
 
   static void Trampoline();
+#elif REX_PLATFORM_EMSCRIPTEN
+  // WebAssembly cannot switch stacks without Asyncify, so only converted thread fibers exist
+  // (fiber_emscripten.cpp).
+  bool is_thread_fiber_ = false;
 #endif
 };
 

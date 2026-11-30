@@ -165,6 +165,14 @@ if (EMSCRIPTEN)
   # third-party code included, must be built with -pthread.
   add_compile_options(-pthread)
   add_link_options(-pthread)
+
+  # The runtime throws C++ exceptions for control flow (ThreadStop ends a thread through
+  # Thread::Exit and KernelThread::CheckStop), and generated code maps the guest setjmp/longjmp to
+  # the host's. Emscripten's default build aborts on a throw; native Wasm exception handling makes
+  # both work, with pthreads and without JavaScript round trips. Every object must agree on the
+  # model, so it is set for third-party code too.
+  add_compile_options(-fwasm-exceptions)
+  add_link_options(-fwasm-exceptions)
 endif ()
 
 add_compile_options(

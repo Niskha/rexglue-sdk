@@ -10,6 +10,9 @@ add_executable(
   ${_unit}/test_memory.cpp
   ${_unit}/base/folded_views_test.cpp
   ${_unit}/kernel/heap_allocation_test.cpp
+  ${_unit}/base/fiber_test.cpp
+  ${_unit}/base/posix_wait_test.cpp
+  threading_test.cpp
   # memory_test, guest_memory_test and memory_view_test need kernel_fixture, which brings up the
   # app layer and codegen tool runtime; they join once those build for Emscripten.
 )

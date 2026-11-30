@@ -114,7 +114,7 @@ elseif (UNIX)
             dynlib_posix.cpp
             $<IF:$<BOOL:${EMSCRIPTEN}>,crash_emscripten.cpp,crash_posix.cpp>
             exception_handler_posix.cpp
-            fiber_posix.cpp
+            $<IF:$<BOOL:${EMSCRIPTEN}>,fiber_emscripten.cpp,fiber_posix.cpp>
             instance_lock_posix.cpp
             log_sink_posix.cpp
             mapped_memory_posix.cpp
