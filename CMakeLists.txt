@@ -173,6 +173,12 @@ if (EMSCRIPTEN)
   # model, so it is set for third-party code too.
   add_compile_options(-fwasm-exceptions)
   add_link_options(-fwasm-exceptions)
+
+  # WebAssembly SIMD: without it SIMDe lowers each VMX vector operation of generated code to scalar
+  # byte loops, 30 to 90 times slower than native (docs/experiments/wasm-guest-performance.md in the
+  # browser port). Every browser with WebAssembly threads supports it.
+  add_compile_options(-msimd128)
+  add_link_options(-msimd128)
 endif ()
 
 add_compile_options(

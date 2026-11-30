@@ -181,6 +181,7 @@ add_executable(
   ppc/kernel_hooks_test.cpp
   ppc/midasm_macro_test.cpp
   ppc/multiply_add_test.cpp
+  ppc/cr_mask_test.cpp
   ppc/pack_d3d_test.cpp
   ppc/pdata_test.cpp
   ppc/saturation_test.cpp

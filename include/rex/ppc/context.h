@@ -230,7 +230,7 @@ struct CRRegister {
    * @param mask The vector whose 4 lane sign bits are tested.
    * @param imm The sign mask that sets lt.
    */
-  void SetFromMask(simde__m128 mask, int imm) noexcept {
+  void SetFromFloatMask(simde__m128 mask, int imm) noexcept {
     int m = simde_mm_movemask_ps(mask);
     lt = m == imm;
     gt = 0;
@@ -245,13 +245,21 @@ struct CRRegister {
    * @param mask The vector whose 16 byte sign bits are tested.
    * @param imm The sign mask that sets lt.
    */
-  void SetFromMask(simde__m128i mask, int imm) noexcept {
+  void SetFromByteMask(simde__m128i mask, int imm) noexcept {
     int m = simde_mm_movemask_epi8(mask);
     lt = m == imm;
     gt = 0;
     eq = m == 0;
     so = 0;
   }
+
+#if !defined(SIMDE_WASM_SIMD128_NATIVE)
+  // The names code generated before SetFromFloatMask and SetFromByteMask calls. With SIMDe's
+  // native WebAssembly SIMD both vector types are v128_t, so the two overloads would collide and
+  // only the named functions exist there.
+  void SetFromMask(simde__m128 mask, int imm) noexcept { SetFromFloatMask(mask, imm); }
+  void SetFromMask(simde__m128i mask, int imm) noexcept { SetFromByteMask(mask, imm); }
+#endif
 };
 
 union alignas(0x10) VRegister {

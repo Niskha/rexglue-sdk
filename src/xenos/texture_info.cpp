@@ -11,6 +11,11 @@
 
 #include <algorithm>
 
+#if defined(__wasm_simd128__)
+// Under XXH_INLINE_ALL xxHash includes <arm_neon.h> inside its extern "C" block, and Emscripten's
+// arm_neon.h brings in C++ templates from emscripten.h; including it first keeps them outside.
+#include <arm_neon.h>
+#endif
 #ifndef XXH_INLINE_ALL
 #define XXH_INLINE_ALL
 #endif

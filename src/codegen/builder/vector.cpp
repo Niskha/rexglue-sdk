@@ -632,7 +632,7 @@ bool Build<PPC_INST_VCMPBFP>(BuilderContext& ctx) {
 
   if (IsRecordForm(ctx.insn)) {
     ctx.Println(
-        "\t{}.SetFromMask(simde_mm_castsi128_ps(simde_mm_or_si128("
+        "\t{}.SetFromFloatMask(simde_mm_castsi128_ps(simde_mm_or_si128("
         "simde_mm_load_si128((simde__m128i*){}.f32), "
         "simde_mm_slli_epi32(simde_mm_load_si128((simde__m128i*){}.f32), 1))), 0xF);",
         ctx.CR(6), v_d, v_d);
@@ -646,7 +646,7 @@ bool Build<PPC_INST_VCMPEQFP>(BuilderContext& ctx) {
   ctx.EmitSetFlushMode(true);
   ctx.EmitVecFPBinary("cmpeq");
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
+    ctx.Println("\t{}.SetFromFloatMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
                 ctx.V(ctx.insn.operands[0]));
   return true;
 }
@@ -655,8 +655,8 @@ template <>
 bool Build<PPC_INST_VCMPEQUB>(BuilderContext& ctx) {
   ctx.EmitVecIntBinary("cmpeq_epi8", "u8");
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -668,8 +668,8 @@ bool Build<PPC_INST_VCMPEQUH>(BuilderContext& ctx) {
       "simde_mm_load_si128((simde__m128i*){}.u16)));",
       ctx.V(ctx.insn.operands[0]), ctx.V(ctx.insn.operands[1]), ctx.V(ctx.insn.operands[2]));
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -681,7 +681,7 @@ bool Build<PPC_INST_VCMPEQUW>(BuilderContext& ctx) {
       "simde_mm_load_si128((simde__m128i*){}.u32)));",
       ctx.V(ctx.insn.operands[0]), ctx.V(ctx.insn.operands[1]), ctx.V(ctx.insn.operands[2]));
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
+    ctx.Println("\t{}.SetFromFloatMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
                 ctx.V(ctx.insn.operands[0]));
   return true;
 }
@@ -691,7 +691,7 @@ bool Build<PPC_INST_VCMPGEFP>(BuilderContext& ctx) {
   ctx.EmitSetFlushMode(true);
   ctx.EmitVecFPBinary("cmpge");
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
+    ctx.Println("\t{}.SetFromFloatMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
                 ctx.V(ctx.insn.operands[0]));
   return true;
 }
@@ -701,7 +701,7 @@ bool Build<PPC_INST_VCMPGTFP>(BuilderContext& ctx) {
   ctx.EmitSetFlushMode(true);
   ctx.EmitVecFPBinary("cmpgt");
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
+    ctx.Println("\t{}.SetFromFloatMask(simde_mm_load_ps({}.f32), 0xF);", ctx.CR(6),
                 ctx.V(ctx.insn.operands[0]));
   return true;
 }
@@ -714,8 +714,8 @@ bool Build<PPC_INST_VCMPGTUB>(BuilderContext& ctx) {
       "simde_mm_load_si128((simde__m128i*){}.u8)));",
       ctx.V(ctx.insn.operands[0]), ctx.V(ctx.insn.operands[1]), ctx.V(ctx.insn.operands[2]));
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -727,8 +727,8 @@ bool Build<PPC_INST_VCMPGTUH>(BuilderContext& ctx) {
       "simde_mm_load_si128((simde__m128i*){}.u16)));",
       ctx.V(ctx.insn.operands[0]), ctx.V(ctx.insn.operands[1]), ctx.V(ctx.insn.operands[2]));
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -744,7 +744,8 @@ bool Build<PPC_INST_VCMPGTUW>(BuilderContext& ctx) {
 
   if (IsRecordForm(ctx.insn))
     ctx.Println(
-        "\t{}.SetFromMask(simde_mm_castsi128_ps(simde_mm_load_si128((simde__m128i*){}.u32)), 0xF);",
+        "\t{}.SetFromFloatMask(simde_mm_castsi128_ps(simde_mm_load_si128((simde__m128i*){}.u32)), "
+        "0xF);",
         ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
@@ -753,8 +754,8 @@ template <>
 bool Build<PPC_INST_VCMPGTSB>(BuilderContext& ctx) {
   ctx.EmitVecIntBinary("cmpgt_epi8", "u8");
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u8), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -766,8 +767,8 @@ bool Build<PPC_INST_VCMPGTSH>(BuilderContext& ctx) {
       "simde_mm_load_si128((simde__m128i*){}.u16)));",
       ctx.V(ctx.insn.operands[0]), ctx.V(ctx.insn.operands[1]), ctx.V(ctx.insn.operands[2]));
   if (IsRecordForm(ctx.insn))
-    ctx.Println("\t{}.SetFromMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);", ctx.CR(6),
-                ctx.V(ctx.insn.operands[0]));
+    ctx.Println("\t{}.SetFromByteMask(simde_mm_load_si128((simde__m128i*){}.u16), 0xFFFF);",
+                ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }
 
@@ -776,7 +777,8 @@ bool Build<PPC_INST_VCMPGTSW>(BuilderContext& ctx) {
   ctx.EmitVecIntBinary("cmpgt_epi32", "u32");
   if (IsRecordForm(ctx.insn))
     ctx.Println(
-        "\t{}.SetFromMask(simde_mm_castsi128_ps(simde_mm_load_si128((simde__m128i*){}.u32)), 0xF);",
+        "\t{}.SetFromFloatMask(simde_mm_castsi128_ps(simde_mm_load_si128((simde__m128i*){}.u32)), "
+        "0xF);",
         ctx.CR(6), ctx.V(ctx.insn.operands[0]));
   return true;
 }

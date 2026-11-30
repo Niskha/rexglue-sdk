@@ -13,6 +13,7 @@ add_executable(
   ${_unit}/base/fiber_test.cpp
   ${_unit}/base/posix_wait_test.cpp
   ${_unit}/base/static_module_registry_test.cpp
+  ${_unit}/ppc/cr_mask_test.cpp
   ${_unit}/benchmark_pool.cpp
   ${_unit}/kernel/kernel_fixture.cpp
   ${_unit}/kernel/memory_test.cpp

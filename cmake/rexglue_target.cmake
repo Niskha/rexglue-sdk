@@ -166,8 +166,8 @@ function (rexglue_apply_target_settings target_name)
   if (EMSCRIPTEN)
     # Every object linked with the SDK must share its threading and exception model: the SDK sets
     # these for its own directory, and a project's targets are outside it.
-    target_compile_options(${target_name} PRIVATE -pthread -fwasm-exceptions)
-    target_link_options(${target_name} PRIVATE -pthread -fwasm-exceptions)
+    target_compile_options(${target_name} PRIVATE -pthread -fwasm-exceptions -msimd128)
+    target_link_options(${target_name} PRIVATE -pthread -fwasm-exceptions -msimd128)
   endif ()
   rexglue_link_flags(link_flags)
   target_link_options(${target_name} PRIVATE ${link_flags})
