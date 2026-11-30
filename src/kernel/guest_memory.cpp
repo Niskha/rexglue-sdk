@@ -173,7 +173,12 @@ Result<u32> GuestMemory::HostToGuest(const void* host) const {
   const u8* membase = state_->memory->GetVirtualMembase();
   const auto base = reinterpret_cast<std::uintptr_t>(membase);
   const auto pointer = reinterpret_cast<std::uintptr_t>(host);
-  if (host == nullptr || pointer < base || pointer - base >= kAddressSpace + 0x1000) {
+  // The host span of guest memory: the folded window where views are folded, else the 4 GiB
+  // virtual range plus the 0xE0000000 view's 0x1000 offset.
+  constexpr u64 kHostSpan = rex::memory::detail::kFoldedGuestViews
+                                ? rex::memory::detail::kFoldedWindowSize
+                                : kAddressSpace + 0x1000;
+  if (host == nullptr || pointer < base || static_cast<u64>(pointer - base) >= kHostSpan) {
     return Err<u32>(ErrorCategory::kMemory, "the pointer is outside guest memory");
   }
   return rex::memory::HostPtrToGuest(membase, host);

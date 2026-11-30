@@ -58,7 +58,7 @@ static std::atomic<kernel::GuestAddressSpace*> g_active_memory{nullptr};
 
 namespace {
 
-constexpr std::string_view kFileMappingPrefix = "xenia_memory_";
+[[maybe_unused]] constexpr std::string_view kFileMappingPrefix = "xenia_memory_";  // unused on Emscripten
 
 enum class GuestFaultType : u8 { kMMIO, kUnhandled, kPhysicalWrite };
 
@@ -175,7 +175,8 @@ u32 DescribeCrashAddress(u64 host_address, std::span<char> out) {
     const u64 base = reinterpret_cast<u64>(memory->GetVirtualMembase());
     if (host_address >= base && host_address - base < kGuestAddressSpace) {
       append("{}guest address 0x{:08X}", cursor == out.data() ? "" : ", ",
-             memory->HostToGuestVirtual(std::bit_cast<const void*>(host_address)));
+             memory->HostToGuestVirtual(
+                 reinterpret_cast<const void*>(static_cast<uintptr_t>(host_address))));
     }
   }
   if (const KernelThread* thread =
@@ -270,6 +271,19 @@ bool GuestAddressSpace::Initialize() {
     REXSYS_ERROR("Unable to allocate the kernel pool page table.");
     return false;
   }
+#if REX_PLATFORM_EMSCRIPTEN
+  // WebAssembly cannot alias memory: the guest views are folded into one window in code
+  // (rex::memory::detail::kFoldedGuestViews), so there is no file mapping or view to create.
+  mapping_base_ = rex::memory::AcquireFoldedGuestWindow();
+  if (!mapping_base_) {
+    REXSYS_ERROR("Unable to allocate the 0x{:X}-byte folded guest window.",
+                 rex::memory::detail::kFoldedWindowSize);
+    REX_ASSERT_ALWAYS();
+    return false;
+  }
+  virtual_membase_ = mapping_base_;
+  physical_membase_ = mapping_base_ + 0xA0000000u;  // canonical physical copy in the window
+#else
   if ((system_page_size_ > 0x1000) != rex::memory::detail::kPhysicalOffsetInCode) {
     REXSYS_ERROR(
         "The host page size is 0x{:X}, which does not match how this build applies the 0xE0000000 "
@@ -315,6 +329,7 @@ bool GuestAddressSpace::Initialize() {
 #endif
   virtual_membase_ = mapping_base_;
   physical_membase_ = mapping_base_ + 0x100000000ull;
+#endif  // REX_PLATFORM_EMSCRIPTEN
 
   REXSYS_INFO("Guest memory mapped at virtual base 0x{:016X}, physical base 0x{:016X}",
               reinterpret_cast<uintptr_t>(virtual_membase_),
@@ -1131,6 +1146,12 @@ void BaseHeap::Dispose() {
   for (u32 page_number = 0; page_number < page_table_.size(); ++page_number) {
     auto& page_entry = page_table_[page_number];
     if (page_entry.state) {
+#if REX_PLATFORM_EMSCRIPTEN
+      // Native shutdown discards the guest views with the file mapping. The folded window is
+      // reused by the next address space, so each released region must read as zero again.
+      std::memset(TranslateRelative(page_number << page_size_shift_), 0,
+                  static_cast<size_t>(page_entry.region_page_count) << page_size_shift_);
+#endif
       rex::memory::DeallocFixed(TranslateRelative(page_number << page_size_shift_), 0,
                                 rex::memory::DeallocationType::kRelease);
       page_number += page_entry.region_page_count;
@@ -1836,7 +1857,11 @@ VirtualHeap::~VirtualHeap() = default;
 
 void VirtualHeap::Initialize(kernel::GuestAddressSpace* memory, u8* membase, HeapType heap_type,
                              u32 heap_base, u32 heap_size, u32 page_size) {
-  BaseHeap::Initialize(memory, membase, heap_type, heap_base, heap_size, page_size);
+  // With folded views the 0x90000000 heap lands on the 0x80000000 image it aliases natively.
+  const u32 host_address_offset =
+      rex::memory::detail::kFoldedGuestViews ? rex::memory::detail::PhysicalHostOffset(heap_base) : 0;
+  BaseHeap::Initialize(memory, membase, heap_type, heap_base, heap_size, page_size,
+                       host_address_offset);
 }
 
 PhysicalHeap::PhysicalHeap() : parent_heap_(nullptr) {}

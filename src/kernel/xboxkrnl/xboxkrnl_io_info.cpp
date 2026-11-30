@@ -95,7 +95,7 @@ u32 NtQueryInformationFile_entry(u32 file_handle, GuestPtrT<X_IO_STATUS_BLOCK> i
       REX_KERNEL_STUB("XFileSectorInformation");
       auto info = info_ptr.As<u32*>();
       size_t fname_hash = rex::hash_combine(82589933LL, file->file->GetInfo().path);
-      *info = static_cast<u32>(fname_hash ^ (fname_hash >> 32));
+      *info = static_cast<u32>(fname_hash ^ (static_cast<u64>(fname_hash) >> 32));
       out_length = sizeof(u32);
       break;
     }

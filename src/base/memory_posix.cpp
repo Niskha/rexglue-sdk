@@ -11,6 +11,7 @@
  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
  */
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstddef>
@@ -27,6 +28,8 @@
 #include <signal.h>
 
 #include <sys/mman.h>
+
+#include <rex/memory/mapped_ptr.h>  // kFoldedWindowSize
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -111,7 +114,13 @@ void AndroidShutdown() {
 #endif
 
 size_t GetPageSize() {
+#if REX_PLATFORM_EMSCRIPTEN
+  // Wasm pages are 64 KiB but carry no protection; guest heaps work in 4 KiB pages, which is the
+  // granularity the kernel expects when the 0xE0000000 offset is not applied in code.
+  return 0x1000;
+#else
   return getpagesize();
+#endif
 }
 size_t GetAllocationGranularity() {
   return GetPageSize();
@@ -167,8 +176,57 @@ PageAccess PermsToPageAccess(const std::array<char, 4>& perms) {
 #endif  // REX_PLATFORM_LINUX
 
 /** Emulates VirtualAlloc. Reserve maps PROT_NONE, and commit on a reservation uses mprotect. */
+#if REX_PLATFORM_EMSCRIPTEN
+namespace {
+u8* g_folded_window = nullptr;
+}  // namespace
+
+u8* AcquireFoldedGuestWindow() {
+  static u8* const window = []() -> u8* {
+    constexpr uintptr_t kAlign = 64;  // generated code assumes a 32-byte aligned base
+    void* start = sbrk(0);
+    if (start == reinterpret_cast<void*>(-1)) {
+      return nullptr;
+    }
+    const uintptr_t pad = (kAlign - (reinterpret_cast<uintptr_t>(start) % kAlign)) % kAlign;
+    u64 remaining = pad + detail::kFoldedWindowSize;
+    // sbrk takes a signed increment, smaller than the window on wasm32: grow in steps. Startup
+    // runs before other threads allocate, so the steps stay contiguous; check it anyway.
+    u8* expected_end = static_cast<u8*>(start);
+    while (remaining != 0) {
+      const auto step = static_cast<intptr_t>(std::min<u64>(remaining, 0x40000000u));
+      void* got = sbrk(step);
+      if (got == reinterpret_cast<void*>(-1) || got != expected_end) {
+        return nullptr;
+      }
+      expected_end += step;
+      remaining -= static_cast<u64>(step);
+    }
+    return static_cast<u8*>(start) + pad;
+  }();
+  g_folded_window = window;
+  return window;
+}
+
+bool IsInFoldedGuestWindow(const void* base_address, size_t length) {
+  if (g_folded_window == nullptr || base_address == nullptr) {
+    return false;
+  }
+  const auto begin = reinterpret_cast<uintptr_t>(g_folded_window);
+  const auto address = reinterpret_cast<uintptr_t>(base_address);
+  return address >= begin && static_cast<u64>(address - begin) + length <= detail::kFoldedWindowSize;
+}
+#endif  // REX_PLATFORM_EMSCRIPTEN
+
 void* AllocFixed(void* base_address, size_t length, AllocationType allocation_type,
                  PageAccess access) {
+#if REX_PLATFORM_EMSCRIPTEN
+  // Linear memory is always readable and writable and starts zeroed, which matches the native
+  // guest views, where committing only changes protection on an already mapped, zeroed file.
+  if (IsInFoldedGuestWindow(base_address, length)) {
+    return base_address;
+  }
+#endif
   const int prot_requested = ToPosixProtectFlags(access);
 
   int prot_initial = 0;
@@ -228,6 +286,12 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
 }
 
 bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocation_type) {
+#if REX_PLATFORM_EMSCRIPTEN
+  // The window is never unmapped, and decommitting the native shared views keeps their contents.
+  if (IsInFoldedGuestWindow(base_address, length)) {
+    return true;
+  }
+#endif
   switch (deallocation_type) {
     case DeallocationType::kDecommit: {
       if (mprotect(base_address, length, PROT_NONE) != 0) {
@@ -251,6 +315,17 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
   if (out_old_access) {
     *out_old_access = PageAccess::kNoAccess;
   }
+#if REX_PLATFORM_EMSCRIPTEN
+  // WebAssembly has no page protection: report success so guest heap bookkeeping proceeds. Guard
+  // pages and write watches therefore cannot fault in the browser build.
+  if (IsInFoldedGuestWindow(base_address, length)) {
+    (void)access;
+    if (out_old_access) {
+      *out_old_access = PageAccess::kReadWrite;
+    }
+    return true;
+  }
+#endif
 
 #if REX_PLATFORM_MAC
   // mprotect reports no previous protection, so the Mach region is queried first.

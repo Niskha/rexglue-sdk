@@ -1,5 +1,12 @@
 set(CMAKE_FOLDER "tests")
 
+if (EMSCRIPTEN)
+  # The browser port builds only the runtime core, so only tests of that core run under Node.
+  add_subdirectory(wasm)
+  return()
+endif ()
+
+
 add_subdirectory(modules)
 
 # The provider modules hold no dynamic initializer

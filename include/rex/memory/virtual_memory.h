@@ -80,6 +80,24 @@ REX_API bool IsWritableExecutableMemorySupported();
 REX_API void* AllocFixed(void* base_address, size_t length, AllocationType allocation_type,
                          PageAccess access);
 
+#if REX_PLATFORM_EMSCRIPTEN
+/**
+ * The folded guest window (rex::memory::detail::kFoldedWindowSize bytes, 64-byte aligned) for
+ * hosts that cannot alias memory. Taken once per process from fresh, zeroed linear memory and never
+ * released, since a second multi-GiB allocation can fail once linear memory is fragmented.
+ * Call it before other large allocations.
+ *
+ * @return The window base, or null if linear memory could not grow enough.
+ */
+REX_API u8* AcquireFoldedGuestWindow();
+
+/**
+ * True when the range lies inside the folded guest window. AllocFixed, DeallocFixed and Protect
+ * act in place there: linear memory is always accessible and cannot be unmapped or protected.
+ */
+REX_API bool IsInFoldedGuestWindow(const void* base_address, size_t length);
+#endif
+
 /**
  * Decommits or releases host pages.
  *

@@ -496,4 +496,17 @@ void ExceptionHandler::Uninstall(Handler fn, void* data) {
 
 }  // namespace rex::platform
 
+#elif REX_PLATFORM_EMSCRIPTEN
+
+namespace rex::platform {
+
+// WebAssembly traps (out-of-bounds access, unreachable) end the module through the JavaScript host
+// and never reach a handler, so there is nothing to install. Callers that rely on handled faults
+// (access-violation callbacks, write watches) do not work in the browser build.
+void ExceptionHandler::Install(Handler /*fn*/, void* /*data*/) {}
+
+void ExceptionHandler::Uninstall(Handler /*fn*/, void* /*data*/) {}
+
+}  // namespace rex::platform
+
 #endif  // REX_PLATFORM_LINUX || REX_PLATFORM_MAC

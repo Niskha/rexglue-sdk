@@ -160,6 +160,13 @@ else ()
   set(REXGLUE_FP_MODEL_FLAGS -ffp-model=strict)
 endif ()
 
+if (EMSCRIPTEN)
+  # Guest threads map to host threads, which need shared linear memory: every object in the module,
+  # third-party code included, must be built with -pthread.
+  add_compile_options(-pthread)
+  add_link_options(-pthread)
+endif ()
+
 add_compile_options(
   -fno-strict-aliasing
   ${REXGLUE_FP_MODEL_FLAGS}
@@ -193,6 +200,8 @@ if (WIN32)
   else ()
     message(FATAL_ERROR "Unsupported Windows architecture: ${REX_TARGET_PROCESSOR}")
   endif ()
+elseif (EMSCRIPTEN)
+  set(REX_PLATFORM "emscripten-wasm32")
 elseif (UNIX AND NOT APPLE)
   if (REX_TARGET_PROCESSOR MATCHES "AMD64|x86_64")
     set(REX_PLATFORM "linux-amd64")
@@ -312,6 +321,10 @@ add_compile_options(
 )
 
 if (EMSCRIPTEN)
+  # Emscripten's shared libraries are dynamic-linking side modules, which the module system here
+  # does not load. Build the explicitly SHARED modules as static archives instead.
+  set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS FALSE)
+
   # Browser port, first stage: only the runtime core. Graphics, audio, input,
   # UI, XAM/XBDM and the app layer need browser backends first, and codegen and
   # the rexglue tool are host tools that a native build provides.

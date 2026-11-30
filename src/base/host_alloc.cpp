@@ -213,9 +213,13 @@ void* BackendAlloc(size_t bytes, size_t align) noexcept {
 #if REX_PLATFORM_WIN32
   return align > kHeaderSize ? _aligned_malloc(bytes, align) : std::malloc(bytes);
 #else
-  if (align > kHeaderSize) {
+  // The header keeps user pointers kHeaderSize-aligned only if the backend block is too. Where
+  // malloc guarantees less (wasm32, whose max_align_t is 8), ask for the alignment explicitly.
+  constexpr bool kMallocAlignsHeader = alignof(std::max_align_t) >= kHeaderSize;
+  if (align > kHeaderSize || !kMallocAlignsHeader) {
     void* block = nullptr;
-    return posix_memalign(&block, align, bytes) == 0 ? block : nullptr;
+    return posix_memalign(&block, align > kHeaderSize ? align : kHeaderSize, bytes) == 0 ? block
+                                                                                        : nullptr;
   }
   return std::malloc(bytes);
 #endif

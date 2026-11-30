@@ -195,7 +195,14 @@ class REX_KERNEL_API BaseHeap {
   /** Translates an offset from the heap base to a host pointer. */
   template <typename T = u8*>
   T TranslateRelative(size_t relative_address) const {
-    return reinterpret_cast<T>(membase_ + heap_base_ + host_address_offset_ + relative_address);
+    if constexpr (rex::memory::detail::kFoldedGuestViews) {
+      // Folded heaps carry offsets that are negative mod 2^32; wrap in 32 bits like GuestPtr.
+      return reinterpret_cast<T>(
+          membase_ + static_cast<u32>(heap_base_ + host_address_offset_ +
+                                      static_cast<u32>(relative_address)));
+    } else {
+      return reinterpret_cast<T>(membase_ + heap_base_ + host_address_offset_ + relative_address);
+    }
   }
 
   /** Disposes and decommits all memory and clears the page table. */

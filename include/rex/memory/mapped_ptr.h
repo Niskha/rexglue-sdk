@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include <array>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -368,7 +370,57 @@ inline constexpr bool kPhysicalOffsetInCode = static_cast<bool>(REX_PHYSICAL_OFF
  * Returns the offset code adds to the host address of a guest address: 0x1000 from 0xE0000000 up
  * on a host with kPhysicalOffsetInCode, else 0.
  */
+/**
+ * Folded guest views, used where the host cannot alias memory (WebAssembly). Every guest range
+ * that the native layout maps onto shared memory (kViewRanges in kernel/memory.cpp) is folded onto
+ * one canonical copy: physical memory lives at host offset 0xA0000000 (physical address P at
+ * 0xA0000000 + P), 0x90000000 folds onto 0x80000000, and everything else is identity. The whole
+ * guest space then spans kFoldedWindowSize bytes, which fits a 32-bit address space.
+ *
+ * Compiled on every host so native unit tests can check it; only Emscripten builds translate
+ * through it (kFoldedGuestViews).
+ */
+inline constexpr u64 kFoldedWindowSize = 0xC0001000ull;
+
+/** Offset added (mod 2^32) to a guest address to reach its folded host offset. */
+constexpr u32 FoldedViewOffset(u32 guest_addr) noexcept {
+  if (guest_addr < 0x7F000000u) return 0;
+  if (guest_addr < 0x80000000u) return 0xA0000000u - 0x7F000000u;  // GPU writeback: physical 0
+  if (guest_addr < 0x90000000u) return 0;
+  if (guest_addr < 0xA0000000u) return 0u - 0x10000000u;  // aliases 0x80000000
+  if (guest_addr < 0xC0000000u) return 0;                 // canonical physical view
+  if (guest_addr < 0xE0000000u) return 0u - 0x20000000u;  // physical 16 MiB pages
+  return 0x1000u - 0x40000000u;                            // physical 4 KiB pages, from 0x1000
+}
+
+/** FoldedViewOffset by the address's top byte: one table load instead of a branch chain. */
+inline constexpr std::array<u32, 256> kFoldedViewTable = [] {
+  std::array<u32, 256> table{};
+  for (u32 i = 0; i < 256; ++i) {
+    table[i] = FoldedViewOffset(i << 24);
+  }
+  return table;
+}();
+
+/**
+ * Inverts the fold for a host offset within the window. Aliased guest addresses share one host
+ * offset, so this returns the canonical guest address: the 0xA0000000 view for physical memory
+ * (0xE0000000 for the top 4 KiB only that view reaches) and 0x80000000 for the XEX image.
+ */
+constexpr u32 UnfoldHostOffset(u32 host_offset) noexcept {
+  return host_offset >= 0xC0000000u ? host_offset + (0x40000000u - 0x1000u) : host_offset;
+}
+
+#if REX_PLATFORM_EMSCRIPTEN
+inline constexpr bool kFoldedGuestViews = true;
+#else
+inline constexpr bool kFoldedGuestViews = false;
+#endif
+
 constexpr u32 PhysicalHostOffset(u32 guest_addr) noexcept {
+  if constexpr (kFoldedGuestViews) {
+    return kFoldedViewTable[guest_addr >> 24];
+  }
   return (kPhysicalOffsetInCode && guest_addr >= 0xE0000000u) ? 0x1000u : 0u;
 }
 
@@ -378,10 +430,14 @@ constexpr u32 PhysicalHostOffset(u32 guest_addr) noexcept {
  * @param host_offset The host address minus the virtual base.
  */
 constexpr u32 RemovePhysicalHostOffset(std::size_t host_offset) noexcept {
-  constexpr std::size_t kOffset = PhysicalHostOffset(0xE0000000u);
-  const bool shifted =
-      host_offset >= 0xE0000000u + kOffset && host_offset < 0x100000000ull + kOffset;
-  return static_cast<u32>(shifted ? host_offset - kOffset : host_offset);
+  if constexpr (kFoldedGuestViews) {
+    return UnfoldHostOffset(static_cast<u32>(host_offset));
+  } else {
+    constexpr std::size_t kOffset = PhysicalHostOffset(0xE0000000u);
+    const bool shifted =
+        host_offset >= 0xE0000000u + kOffset && host_offset < 0x100000000ull + kOffset;
+    return static_cast<u32>(shifted ? host_offset - kOffset : host_offset);
+  }
 }
 
 }  // namespace rex::memory::detail
@@ -391,7 +447,14 @@ namespace rex::memory {
 /** Translates a guest address to a host pointer with the arithmetic recompiled code uses. */
 template <typename T = u8*>
 inline T GuestPtr(u8* base, u32 guest_address) noexcept {
-  return reinterpret_cast<T>(base + guest_address + detail::PhysicalHostOffset(guest_address));
+  if constexpr (detail::kFoldedGuestViews) {
+    // Fold offsets are negative mod 2^32, so the sum must wrap in 32 bits before it is added to
+    // the pointer; the folded result always lies inside the window.
+    return reinterpret_cast<T>(
+        base + static_cast<u32>(guest_address + detail::PhysicalHostOffset(guest_address)));
+  } else {
+    return reinterpret_cast<T>(base + guest_address + detail::PhysicalHostOffset(guest_address));
+  }
 }
 
 /**

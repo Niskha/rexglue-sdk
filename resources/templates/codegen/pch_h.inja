@@ -99,33 +99,42 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
 #ifndef REX_PHYSICAL_OFFSET_IN_CODE
 #error "REX_PHYSICAL_OFFSET_IN_CODE comes from rex::base, link the target to rex::sdk"
 #endif
+#if defined(__EMSCRIPTEN__)
+// WebAssembly cannot alias memory, so aliased guest views are folded onto one copy in code
+// (rex::memory::detail::kFoldedViewTable). Fold offsets are negative mod 2^32: sum in 32 bits.
+#include <rex/memory/mapped_ptr.h>
+#define REX_PHYS_HOST_OFFSET(addr) (::rex::memory::detail::kFoldedViewTable[static_cast<u32>(addr) >> 24])
+#define REX_HOST_ADDR(x) (base + static_cast<u32>(static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)))
+#else
 #if REX_PHYSICAL_OFFSET_IN_CODE
 #define REX_PHYS_HOST_OFFSET(addr) ((static_cast<u32>(addr) >= 0xE0000000u) ? 0x1000u : 0u)
 #else
 #define REX_PHYS_HOST_OFFSET(addr) 0u
 #endif
+#define REX_HOST_ADDR(x) (base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x))
+#endif
 
-#define REX_RAW_ADDR(x) (base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x))
+#define REX_RAW_ADDR(x) REX_HOST_ADDR(x)
 
 #define REX_LOAD_U8(x) \
-  (*reinterpret_cast<volatile u8*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)))
+  (*reinterpret_cast<volatile u8*>(REX_HOST_ADDR(x)))
 #define REX_LOAD_U16(x) \
-  __builtin_bswap16(*reinterpret_cast<volatile u16*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)))
+  __builtin_bswap16(*reinterpret_cast<volatile u16*>(REX_HOST_ADDR(x)))
 #define REX_LOAD_U32(x) \
-  __builtin_bswap32(*reinterpret_cast<volatile u32*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)))
+  __builtin_bswap32(*reinterpret_cast<volatile u32*>(REX_HOST_ADDR(x)))
 #define REX_LOAD_U64(x) \
-  __builtin_bswap64(*reinterpret_cast<volatile u64*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)))
+  __builtin_bswap64(*reinterpret_cast<volatile u64*>(REX_HOST_ADDR(x)))
 #define REX_LOAD_STRING(x, len) \
-  std::string_view(reinterpret_cast<const char*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)), (len))
+  std::string_view(reinterpret_cast<const char*>(REX_HOST_ADDR(x)), (len))
 
 #define REX_STORE_U8(x, y) \
-  (*reinterpret_cast<volatile u8*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)) = (y))
+  (*reinterpret_cast<volatile u8*>(REX_HOST_ADDR(x)) = (y))
 #define REX_STORE_U16(x, y) \
-  (*reinterpret_cast<volatile u16*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap16(y))
+  (*reinterpret_cast<volatile u16*>(REX_HOST_ADDR(x)) = __builtin_bswap16(y))
 #define REX_STORE_U32(x, y) \
-  (*reinterpret_cast<volatile u32*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap32(y))
+  (*reinterpret_cast<volatile u32*>(REX_HOST_ADDR(x)) = __builtin_bswap32(y))
 #define REX_STORE_U64(x, y) \
-  (*reinterpret_cast<volatile u64*>(base + static_cast<u32>(x) + REX_PHYS_HOST_OFFSET(x)) = __builtin_bswap64(y))
+  (*reinterpret_cast<volatile u64*>(REX_HOST_ADDR(x)) = __builtin_bswap64(y))
 
 {% include "codegen/_stack_access.inja" %}
 
@@ -143,7 +152,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     if (rex::ppc::IsMMIOBlockAddress(_mmio_addr)) {                                                          \
       rex::ppc::MMIONarrowStore(_mmio_addr, 1);                                                         \
     } else {                                                                                            \
-      *reinterpret_cast<volatile u8*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)) = (val);    \
+      *reinterpret_cast<volatile u8*>(REX_HOST_ADDR(_mmio_addr)) = (val);    \
     }                                                                                                   \
   } while (0)
 
@@ -153,7 +162,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     if (rex::ppc::IsMMIOBlockAddress(_mmio_addr)) {                                                          \
       rex::ppc::MMIONarrowStore(_mmio_addr, 2);                                                         \
     } else {                                                                                            \
-      *reinterpret_cast<volatile u16*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)) =          \
+      *reinterpret_cast<volatile u16*>(REX_HOST_ADDR(_mmio_addr)) =          \
           __builtin_bswap16(val);                                                                       \
     }                                                                                                   \
   } while (0)
@@ -164,7 +173,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     if (rex::ppc::IsMMIOBlockAddress(_mmio_addr)) {                                                          \
       rex::ppc::MMIOStore32(_mmio_addr, static_cast<u32>(val));                                         \
     } else {                                                                                            \
-      *reinterpret_cast<volatile u32*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)) =          \
+      *reinterpret_cast<volatile u32*>(REX_HOST_ADDR(_mmio_addr)) =          \
           __builtin_bswap32(val);                                                                       \
     }                                                                                                   \
   } while (0)
@@ -177,7 +186,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
       rex::ppc::MMIOStore32(_mmio_addr, static_cast<u32>(_mmio_value >> 32));                           \
       rex::ppc::MMIOStore32(_mmio_addr + 4, static_cast<u32>(_mmio_value));                             \
     } else {                                                                                            \
-      *reinterpret_cast<volatile u64*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)) =          \
+      *reinterpret_cast<volatile u64*>(REX_HOST_ADDR(_mmio_addr)) =          \
           __builtin_bswap64(val);                                                                       \
     }                                                                                                   \
   } while (0)
@@ -187,7 +196,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     u32 _mmio_addr = (addr);                                                                            \
     rex::ppc::IsMMIOBlockAddress(_mmio_addr)                                                                 \
         ? rex::ppc::MMIOLoad8(_mmio_addr)                                                               \
-        : *reinterpret_cast<volatile u8*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr));        \
+        : *reinterpret_cast<volatile u8*>(REX_HOST_ADDR(_mmio_addr));        \
   })
 
 #define REX_MM_LOAD_U16(addr)                                                                           \
@@ -196,7 +205,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     rex::ppc::IsMMIOBlockAddress(_mmio_addr)                                                                 \
         ? rex::ppc::MMIOLoad16(_mmio_addr)                                                              \
         : __builtin_bswap16(                                                                            \
-              *reinterpret_cast<volatile u16*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)));  \
+              *reinterpret_cast<volatile u16*>(REX_HOST_ADDR(_mmio_addr)));  \
   })
 
 #define REX_MM_LOAD_U32(addr)                                                                           \
@@ -205,7 +214,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
     rex::ppc::IsMMIOBlockAddress(_mmio_addr)                                                                 \
         ? rex::ppc::MMIOLoad32(_mmio_addr)                                                              \
         : __builtin_bswap32(                                                                            \
-              *reinterpret_cast<volatile u32*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)));  \
+              *reinterpret_cast<volatile u32*>(REX_HOST_ADDR(_mmio_addr)));  \
   })
 
 #define REX_MM_LOAD_U64(addr)                                                                           \
@@ -217,7 +226,7 @@ extern const rex::ppc::PPCCallUsage kPPCCallUsage[];
       _mmio_value = (_mmio_high << 32) | rex::ppc::MMIOLoad32(_mmio_addr + 4);                          \
     } else {                                                                                            \
       _mmio_value = __builtin_bswap64(                                                                  \
-          *reinterpret_cast<volatile u64*>(base + _mmio_addr + REX_PHYS_HOST_OFFSET(_mmio_addr)));      \
+          *reinterpret_cast<volatile u64*>(REX_HOST_ADDR(_mmio_addr)));      \
     }                                                                                                   \
     _mmio_value;                                                                                        \
   })
