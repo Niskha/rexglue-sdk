@@ -18,6 +18,22 @@ add_executable(
   ${_unit}/kernel/memory_test.cpp
   ${_unit}/kernel/guest_memory_test.cpp
   ${_unit}/kernel/memory_view_test.cpp
+  ${_unit}/kernel/aliased_address_test.cpp
+  ${_unit}/kernel/threads_test.cpp
+  ${_unit}/kernel/thread_wait_test.cpp
+  ${_unit}/kernel/sync_test.cpp
+  ${_unit}/kernel/handles_test.cpp
+  ${_unit}/kernel/files_test.cpp
+  ${_unit}/kernel/exports_test.cpp
+  ${_unit}/kernel/timeout_test.cpp
+  ${_unit}/kernel/dpc_test.cpp
+  ${_unit}/kernel/tls_test.cpp
+  ${_unit}/kernel/shutdown_test.cpp
+  ${_unit}/kernel/wait_spin_test.cpp
+  ${_unit}/kernel/pinned_wait_test.cpp
+  ${_unit}/kernel/object_table_test.cpp
+  ${_unit}/kernel/notify_test.cpp
+  ${_unit}/kernel/interrupt_test.cpp
   # The fixture runs a codegen ToolApp: its runtime file needs only the app layer, while the rest
   # of rexcodegen is the host-side recompiler, which is not built here.
   ${PROJECT_SOURCE_DIR}/src/codegen/tool_runtime.cpp
@@ -55,8 +71,9 @@ rexglue_link_host_allocator(wasm_core_tests)
 rexglue_link_static_modules(wasm_core_tests)
 
 # The folded guest window takes about 3 GiB of linear memory, so memory must be able to grow to
-# the wasm32 maximum. Tests start host threads; the pool avoids creating workers on demand, which
-# needs the main thread to yield.
+# the wasm32 maximum. Tests start many host threads: main() runs on a pthread (PROXY_TO_PTHREAD)
+# so the JavaScript main thread stays free to start workers when the pool runs out, which it cannot
+# do while a blocking test runs on it.
 target_link_options(
   wasm_core_tests
   PRIVATE
@@ -64,11 +81,18 @@ target_link_options(
   -sMAXIMUM_MEMORY=4GB
   -sSTACK_SIZE=1MB
   -sPTHREAD_POOL_SIZE=16
+  -sPROXY_TO_PTHREAD=1
   -sEXIT_RUNTIME=1
   -sENVIRONMENT=node
 )
 
-add_test(NAME wasm_core_tests COMMAND wasm_core_tests)
+# Excluded, each a documented difference of the browser build (docs/sdk-emscripten-port.md):
+# - [socket], [net]: a browser has no sockets and Emscripten only emulates them, so a guest thread
+#   blocked in a socket call neither receives nor can be stopped. Networking needs its own design.
+# - [forced_stop]: stopping a thread where it runs needs a signal, which Wasm cannot deliver.
+# - [fiber] outside [base] and [wasm]: guest fibers need stack switching (fiber_emscripten.cpp).
+add_test(NAME wasm_core_tests COMMAND wasm_core_tests
+                                      "~[socket]~[net]~[forced_stop]~[fiber],[base][fiber],[wasm][fiber]")
 
 add_custom_target(rexglue_tests COMMENT "Building the tests")
 add_dependencies(rexglue_tests wasm_core_tests)

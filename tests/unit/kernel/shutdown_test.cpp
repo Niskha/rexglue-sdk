@@ -368,7 +368,7 @@ REX_TEST_CASE("A stop crosses a guest SEH scope without running its handler",
   });
 }
 
-REX_TEST_CASE("A stop on a guest fiber unwinds the thread", "[kernel][shutdown]") {
+REX_TEST_CASE("A stop on a guest fiber unwinds the thread", "[kernel][shutdown][fiber]") {
   KernelFixture fixture;
   const u32 fiber_entry =
       StateOf(fixture.GetRuntime()).GetFunctionDispatcher()->AllocateThunk(&FiberWait, 0);
@@ -921,7 +921,7 @@ REX_TEST_CASE("Teardown stops a thread whose exit notification waits forever",
 
 REX_TEST_CASE(
     "The host fence counts a KernelThread from its creation to the end of its host thread",
-    "[kernel][shutdown]") {
+    "[kernel][shutdown][socket]") {
   KernelFixture fixture;
   auto& registry =
       static_cast<rex::kernel::ThreadRegistry&>(StateOf(fixture.GetRuntime()).GetThreadRegistry());
@@ -1003,18 +1003,18 @@ void ReceiveFrom(Caller& t, u32 sock) {
 }
 
 REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a socket receive",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall([](Caller& c) { return OpenSocket(c, 2, 17, true); }, &ReceiveFrom);
 }
 
 REX_TEST_CASE("TerminateTitle wakes a guest thread receiving on an unbound socket",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall([](Caller& c) { return OpenSocket(c, 2, 17, false); },
                                 &ReceiveFrom);
 }
 
 REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a socket accept",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall(
       [](Caller& c) {
         const u32 sock = OpenSocket(c, 1, 6, true);
@@ -1032,7 +1032,7 @@ REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a socket accept",
 }
 
 REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a socket select",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall([](Caller& c) { return OpenSocket(c, 2, 17, true); },
                                 [](Caller& t, u32 sock) {
                                   const u32 readable = t.Alloc(4 + 64 * 4);
@@ -1043,7 +1043,7 @@ REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a socket select",
 }
 
 REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a send on a full connection",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall(
       [](Caller& c) {
         const u32 listener = OpenSocket(c, 1, 6, true, 47311);
@@ -1069,7 +1069,8 @@ REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a send on a full c
       });
 }
 
-REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a connect", "[kernel][shutdown]") {
+REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a connect",
+              "[kernel][shutdown][socket]") {
   CheckTerminateWakesSocketCall([](Caller& c) { return OpenSocket(c, 1, 6, false); },
                                 [](Caller& t, u32 sock) {
                                   t.XAM("NetDll_connect",
@@ -1078,7 +1079,7 @@ REX_TEST_CASE("TerminateTitle wakes a guest thread blocked in a connect", "[kern
 }
 
 REX_TEST_CASE("A receive on a socket the title made nonblocking returns at once",
-              "[kernel][shutdown]") {
+              "[kernel][shutdown][socket]") {
   KernelFixture fixture;
   fixture.RunOnGuestThread([](Caller& c) {
     const u32 sock = OpenSocket(c, 2, 17, true);
@@ -1095,7 +1096,7 @@ REX_TEST_CASE("A receive on a socket the title made nonblocking returns at once"
   });
 }
 
-REX_TEST_CASE("A blocking receive gets data sent after it blocked", "[kernel][shutdown]") {
+REX_TEST_CASE("A blocking receive gets data sent after it blocked", "[kernel][shutdown][socket]") {
   KernelFixture fixture;
   fixture.RunOnGuestThread([](Caller& c) {
     const u32 receiver = OpenSocket(c, 2, 17, true, 47312);
