@@ -333,14 +333,56 @@ if (EMSCRIPTEN)
   # does not load. Build the explicitly SHARED modules as static archives instead.
   set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS FALSE)
 
-  # Browser port, first stage: only the runtime core. Graphics, audio, input,
-  # UI, XAM/XBDM and the app layer need browser backends first, and codegen and
-  # the rexglue tool are host tools that a native build provides.
+  # Browser port: the runtime core and the app layer with its subsystem modules, which run with
+  # their "none" drivers until browser backends exist. The Xenos GPU drivers need a WebGPU backend
+  # first, and codegen and the rexglue tool are host tools that a native build provides.
   add_subdirectory(src/base)
   add_subdirectory(src/xenos)
   add_subdirectory(src/ppc)
   add_subdirectory(src/filesystem)
+  add_subdirectory(src/gpu)
+  add_subdirectory(src/apu)
+  add_subdirectory(src/hid)
+  add_subdirectory(src/ui)
   add_subdirectory(src/kernel)
+  add_subdirectory(src/xam)
+  add_subdirectory(src/xbdm)
+  add_subdirectory(src/app)
+
+  # Modules are linked into the executable (REX_STATIC_MODULES in rex/module.h). Each registers
+  # under its library name, which ModuleGroup::Load is given in place of a file to open.
+  set(REXGLUE_STATIC_MODULES
+      rexfilesystem
+      rexhid
+      rexhid-sdl3
+      rexapu
+      rexapu-sdl3
+      rexui
+      rexui-sdl3
+      rexgpu
+      rexkernel
+      rexxam
+      rexxbdm
+  )
+  foreach (module IN LISTS REXGLUE_STATIC_MODULES)
+    target_compile_definitions(${module} PRIVATE REX_MODULE_NAME="${module}")
+  endforeach ()
+
+  # A module registers from a static initializer that nothing references, so a plain archive link
+  # drops it. Links every module archive whole into an executable, and normally as well so that the
+  # libraries each module depends on (SDL3 for the SDL3 drivers) follow. Link options rather than
+  # $<LINK_LIBRARY:WHOLE_ARCHIVE>, which CMake refuses for an archive that a dependency, such as
+  # rexapp, also links without the feature.
+  function (rexglue_link_static_modules target)
+    set(archives)
+    foreach (module IN LISTS REXGLUE_STATIC_MODULES)
+      list(APPEND archives "$<TARGET_FILE:${module}>")
+      target_link_libraries(${target} PRIVATE ${module})
+    endforeach ()
+    target_link_options(
+      ${target} PRIVATE "LINKER:--whole-archive" ${archives} "LINKER:--no-whole-archive"
+    )
+  endfunction ()
 else ()
   add_subdirectory(src/base)
   add_subdirectory(src/xenos)

@@ -22,6 +22,7 @@ add_executable(
   kernel/kernel_pool_test.cpp
   base/byte_swap_test.cpp
   base/folded_views_test.cpp
+  base/static_module_registry_test.cpp
   base/mapped_memory_test.cpp
   base/file_mapping_test.cpp
   base/bit_cast_copy_test.cpp

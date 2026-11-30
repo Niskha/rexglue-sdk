@@ -56,6 +56,27 @@ void ReportFatalSignal(int /*signal_number*/, siginfo_t* /*info*/, void* /*signa
   // Signals are never delivered for faults in WebAssembly; nothing to report.
 }
 
+void ForwardSignal(struct sigaction& original, int signal_number, siginfo_t* info,
+                   void* signal_context) {
+  // Only a signal raised in software arrives here, since traps never become signals, so a fault
+  // cannot repeat and the POSIX repeat guard is not needed. Otherwise as on POSIX: a default or
+  // ignored action ends the process, and any other runs once.
+  if (original.sa_handler == SIG_DFL || original.sa_handler == SIG_IGN) {
+    ReportFatalSignal(signal_number, info, signal_context);
+    DieWithDefaultDisposition(signal_number);
+  }
+  const struct sigaction called = original;
+  if (original.sa_flags & SA_RESETHAND) {
+    original = {};
+    original.sa_handler = SIG_DFL;
+  }
+  if (called.sa_flags & SA_SIGINFO) {
+    called.sa_sigaction(signal_number, info, signal_context);
+  } else {
+    called.sa_handler(signal_number);
+  }
+}
+
 namespace detail {
 
 bool IsReadable(u64 /*address*/, u64 /*size*/) {

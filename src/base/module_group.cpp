@@ -1,6 +1,7 @@
 #include "base/module_group.h"
 
 #include <algorithm>
+#include <deque>
 #include <format>
 #include <functional>
 
@@ -22,6 +23,8 @@ constexpr std::string_view kHostBuild = REXGLUE_BUILD_IDENTITY;
 
 struct Entry {
   platform::DynamicLibrary library;
+  /** True for a module that Load found, as a shared library or linked into the executable. */
+  bool loaded = false;
   std::vector<InterfaceType> types;
   IModule* module = nullptr;
   CreateInterfaceFn create = nullptr;
@@ -258,7 +261,7 @@ struct ModuleGroup::State {
   std::string WithBuilds(std::string message, const Entry* pending = nullptr) const {
     std::vector<std::pair<std::string_view, std::string_view>> builds{{"host", kHostBuild}};
     const auto add = [&](const Entry& entry) {
-      if (entry.library) {
+      if (entry.loaded) {
         builds.emplace_back(entry.label, entry.build.empty() ? std::string_view("unknown")
                                                              : std::string_view(entry.build));
       }
@@ -497,12 +500,70 @@ void ModuleGroup::Observe(std::function<void(IModule&, bool)> observer) {
   state_->observer = std::move(observer);
 }
 
+namespace detail {
+
+namespace {
+
+/**
+ * Linked modules in registration order. Function local, so static initializers can use it; a deque,
+ * so a pointer FindStaticModule returned stays valid when a later module registers.
+ */
+std::deque<StaticModule>& StaticModules() {
+  static std::deque<StaticModule> modules;
+  return modules;
+}
+
+std::mutex& StaticModulesMutex() {
+  static std::mutex mutex;
+  return mutex;
+}
+
+}  // namespace
+
+void RegisterStaticModule(const StaticModule& module) {
+  std::lock_guard lock(StaticModulesMutex());
+  std::deque<StaticModule>& modules = StaticModules();
+  if (std::ranges::none_of(modules, [&](const StaticModule& known) {
+        return std::string_view(known.name) == module.name;
+      })) {
+    modules.push_back(module);
+  }
+}
+
+const StaticModule* FindStaticModule(std::string_view name) {
+  std::lock_guard lock(StaticModulesMutex());
+  const std::deque<StaticModule>& modules = StaticModules();
+  const auto it = std::ranges::find_if(
+      modules, [&](const StaticModule& known) { return std::string_view(known.name) == name; });
+  return it == modules.end() ? nullptr : &*it;
+}
+
+}  // namespace detail
+
 Result<void> ModuleGroup::Load(std::string_view module_name) {
   if (std::ranges::any_of(state_->entries, [&](const std::unique_ptr<Entry>& entry) {
-        return static_cast<bool>(entry->library) && entry->label == module_name;
+        return entry->loaded && entry->label == module_name;
       })) {
     return Ok();
   }
+  auto entry = std::make_unique<Entry>();
+  entry->label = std::string(module_name);
+  using IdentityFn = const char* (*)();
+  IdentityFn identity = nullptr;
+  CreateInterfaceFn create = nullptr;
+  EnumerateInterfacesFn enumerate = nullptr;
+  std::string source;
+#if REX_STATIC_MODULES
+  const detail::StaticModule* linked = detail::FindStaticModule(module_name);
+  if (!linked) {
+    return Err(ErrorCategory::kModule,
+               std::format("module '{}' is not linked into this executable", module_name));
+  }
+  identity = linked->identity;
+  create = linked->create;
+  enumerate = linked->enumerate;
+  source = "the executable";
+#else
   std::vector<std::filesystem::path> folders;
   const std::filesystem::path file =
       detail::FindLibraryFile(detail::ModuleFileName(module_name), folders);
@@ -514,21 +575,22 @@ Result<void> ModuleGroup::Load(std::string_view module_name) {
     return Err(ErrorCategory::kModule,
                std::format("module '{}' not found in {}", module_name, tried));
   }
-  auto entry = std::make_unique<Entry>();
-  entry->label = std::string(module_name);
   if (!entry->library.Load(file, platform::SymbolResolution::kImmediate)) {
     return Err(ErrorCategory::kModule, state_->WithBuilds(std::format(
                                            "module '{}' failed to load from '{}', {}", module_name,
                                            file.string(), entry->library.GetLastError())));
   }
-  using IdentityFn = const char* (*)();
-  if (auto identity = entry->library.GetSymbol<IdentityFn>(kBuildIdentitySymbol)) {
+  identity = entry->library.GetSymbol<IdentityFn>(kBuildIdentitySymbol);
+  create = entry->library.GetSymbol<CreateInterfaceFn>(kCreateInterfaceSymbol);
+  enumerate = entry->library.GetSymbol<EnumerateInterfacesFn>(kEnumerateInterfacesSymbol);
+  source = file.string();
+#endif
+  entry->loaded = true;
+  if (identity) {
     if (const char* build = identity()) {
       entry->build = build;
     }
   }
-  auto create = entry->library.GetSymbol<CreateInterfaceFn>(kCreateInterfaceSymbol);
-  auto enumerate = entry->library.GetSymbol<EnumerateInterfacesFn>(kEnumerateInterfacesSymbol);
   if (!create || !enumerate) {
     return Err(ErrorCategory::kModule,
                state_->WithBuilds(
@@ -564,7 +626,7 @@ Result<void> ModuleGroup::Load(std::string_view module_name) {
                    entry.get()));
   }
   REXLOG_INFO(
-      "module '{}' loaded from '{}', SDK build {}", module_name, file.string(),
+      "module '{}' loaded from '{}', SDK build {}", module_name, source,
       entry->build.empty() ? std::string_view("unknown build") : std::string_view(entry->build));
   state_->entries.push_back(std::move(entry));
   state_->RebuildPrivate();

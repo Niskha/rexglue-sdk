@@ -1,6 +1,6 @@
-# Tests of the runtime core for Emscripten builds, run under Node through CMake's
-# crosscompiling emulator. A subset of tests/unit: only what the core-only browser
-# build links (base, ppc, xenos, filesystem, kernel).
+# Tests of the runtime for Emscripten builds, run under Node through CMake's crosscompiling
+# emulator. A subset of tests/unit: what the browser build links (the runtime core and the app layer
+# with its subsystem modules), plus Emscripten-specific tests in this folder.
 set(CMAKE_FOLDER "tests/wasm")
 
 set(_unit "${CMAKE_CURRENT_SOURCE_DIR}/../unit")
@@ -12,9 +12,17 @@ add_executable(
   ${_unit}/kernel/heap_allocation_test.cpp
   ${_unit}/base/fiber_test.cpp
   ${_unit}/base/posix_wait_test.cpp
+  ${_unit}/base/static_module_registry_test.cpp
+  ${_unit}/benchmark_pool.cpp
+  ${_unit}/kernel/kernel_fixture.cpp
+  ${_unit}/kernel/memory_test.cpp
+  ${_unit}/kernel/guest_memory_test.cpp
+  ${_unit}/kernel/memory_view_test.cpp
+  # The fixture runs a codegen ToolApp: its runtime file needs only the app layer, while the rest
+  # of rexcodegen is the host-side recompiler, which is not built here.
+  ${PROJECT_SOURCE_DIR}/src/codegen/tool_runtime.cpp
+  static_modules_test.cpp
   threading_test.cpp
-  # memory_test, guest_memory_test and memory_view_test need kernel_fixture, which brings up the
-  # app layer and codegen tool runtime; they join once those build for Emscripten.
 )
 
 target_include_directories(
@@ -25,7 +33,14 @@ target_include_directories(
 
 target_link_libraries(
   wasm_core_tests
-  PRIVATE rexkernel
+  PRIVATE rexapp
+          rexxam
+          rexxbdm
+          rexgpu
+          rexapu
+          rexhid
+          rexui
+          rexkernel
           rexfilesystem
           rexppc
           rexbase
@@ -33,8 +48,11 @@ target_link_libraries(
           tlsf
           Catch2::Catch2WithMain
 )
-target_compile_definitions(wasm_core_tests PRIVATE REX_BUILDING_KERNEL)
+# REX_TEST_REAL_MODULES: the app finds every module by name in the linked module table, the path a
+# browser build takes (tests/object_app.h), instead of the module objects native tests register.
+target_compile_definitions(wasm_core_tests PRIVATE REX_BUILDING_KERNEL REX_TEST_REAL_MODULES)
 rexglue_link_host_allocator(wasm_core_tests)
+rexglue_link_static_modules(wasm_core_tests)
 
 # The folded guest window takes about 3 GiB of linear memory, so memory must be able to grow to
 # the wasm32 maximum. Tests start host threads; the pool avoids creating workers on demand, which

@@ -36,6 +36,32 @@ u32 HardwarePhysical(u32 address) {
   return (address & 0x1FFFFFFF) + (address >= 0xE0000000 ? 0x1000 : 0);
 }
 
+/**
+ * The guest address reverse translation gives for a host byte TranslateVirtual returned. Natively
+ * every view has its own host range, so it is the address itself. With folded views (Emscripten,
+ * decision 0003 of the browser port) aliased addresses share one host byte, so it is the canonical
+ * alias: the 0xA0000000 view for physical memory, except the top 4 KiB of the 0xE0000000 view,
+ * which no other view reaches, and the 0x80000000 view for the XEX image.
+ */
+u32 ReverseTranslated(u32 address) {
+  if constexpr (!rex::memory::detail::kFoldedGuestViews) {
+    return address;
+  }
+  if (address >= 0x7F000000 && address < 0x80000000) {
+    return address - 0x7F000000 + 0xA0000000;
+  }
+  if (address >= 0x90000000 && address < 0xA0000000) {
+    return address - 0x10000000;
+  }
+  if (address >= 0xC0000000 && address < 0xE0000000) {
+    return address - 0x20000000;
+  }
+  if (address >= 0xE0000000 && address < 0xFFFFF000) {
+    return address - 0xE0000000 + 0xA0001000;
+  }
+  return address;
+}
+
 void CheckAliases(rex::kernel::GuestAddressSpace& memory, u32 address) {
   CAPTURE(address);
   CHECK(memory.GetPhysicalAddress(address) == HardwarePhysical(address));
@@ -45,12 +71,17 @@ void CheckAliases(rex::kernel::GuestAddressSpace& memory, u32 address) {
   CHECK(*physical_byte == 0x5A);
   *physical_byte = 0xA5;
   CHECK(*virtual_byte == 0xA5);
-  CHECK(memory.HostToGuestVirtual(virtual_byte) == address);
+  CHECK(memory.HostToGuestVirtual(virtual_byte) == ReverseTranslated(address));
 }
 
 u8* HeapLookup(const rex::kernel::GuestAddressSpace& memory, u32 address) {
+  // An address outside every heap (the 0x7F000000 GPU writeback range) translates with the offset
+  // recompiled code adds: none natively, where a view sits there, and the fold onto physical 0 with
+  // folded views. Summed in 32 bits, as translation does.
   const rex::kernel::BaseHeap* heap = memory.LookupHeap(address);
-  return memory.GetVirtualMembase() + address + (heap ? heap->GetHostAddressOffset() : 0);
+  const u32 offset =
+      heap ? heap->GetHostAddressOffset() : rex::memory::detail::PhysicalHostOffset(address);
+  return memory.GetVirtualMembase() + static_cast<u32>(address + offset);
 }
 
 }  // namespace
@@ -71,8 +102,10 @@ REX_TEST_CASE("HostToGuestVirtual inverts TranslateVirtual at every heap edge", 
   const rex::kernel::GuestAddressSpace& memory = *StateOf(fixture.GetRuntime()).GetAddressSpace();
   const rex::kernel::MemoryView view(memory);
   for (const u32 address : kHeapEdges) {
-    CHECK(memory.HostToGuestVirtual(memory.TranslateVirtual(address)) == address);
-    CHECK(view.HostToGuestVirtual(view.TranslateVirtual(address)) == address);
+    CAPTURE(address);
+    CHECK(memory.HostToGuestVirtual(memory.TranslateVirtual(address)) ==
+          ReverseTranslated(address));
+    CHECK(view.HostToGuestVirtual(view.TranslateVirtual(address)) == ReverseTranslated(address));
   }
 }
 
@@ -113,8 +146,10 @@ REX_TEST_CASE("HostToGuestVirtual inverts TranslateVirtual above the 0xE0 heap",
   const rex::kernel::MemoryView view(memory);
   for (const u32 address : {0xE0000FFFu, 0xFFCFF000u, 0xFFD00000u, 0xFFD00FFFu, 0xFFD01000u,
                             0xFFFFEFFFu, 0xFFFFF000u, 0xFFFFFFFFu}) {
-    CHECK(memory.HostToGuestVirtual(memory.TranslateVirtual(address)) == address);
-    CHECK(view.HostToGuestVirtual(view.TranslateVirtual(address)) == address);
+    CAPTURE(address);
+    CHECK(memory.HostToGuestVirtual(memory.TranslateVirtual(address)) ==
+          ReverseTranslated(address));
+    CHECK(view.HostToGuestVirtual(view.TranslateVirtual(address)) == ReverseTranslated(address));
   }
 }
 
@@ -363,7 +398,9 @@ REX_TEST_CASE("The 0xE0000000 view reaches physical 0x1000 on every host", "[ker
     CHECK(*memory.TranslatePhysical(0x1000 + x) == 0x3C);
     *memory.TranslatePhysical(0x1000 + x) = 0xC3;
     CHECK(*memory.TranslateVirtual(0xE0000000 + x) == 0xC3);
-    if (!rex::memory::detail::kPhysicalOffsetInCode) {
+    // Only a native view at 0xE0000000 makes the raw index reach the byte: with the offset in
+    // code or folded views, translation moves it.
+    if (!rex::memory::detail::kPhysicalOffsetInCode && !rex::memory::detail::kFoldedGuestViews) {
       CHECK(memory.GetVirtualMembase()[0xE0000000u + x] == 0xC3);
     }
   }
@@ -375,9 +412,12 @@ REX_TEST_CASE("RemovePhysicalHostOffset inverts the host offset at the 0xE000000
   for (const u32 address : {0xDFFFFFFFu, 0xE0000000u, 0xE0000FFFu, 0xE0001000u, 0xFFCFFFFFu,
                             0xFFFFF000u, 0xFFFFFFFFu}) {
     CAPTURE(address);
+    // Folded host offsets are 32-bit sums (decision 0003); native ones are not.
     const std::size_t host_offset =
-        static_cast<std::size_t>(address) + rex::memory::detail::PhysicalHostOffset(address);
-    CHECK(rex::memory::detail::RemovePhysicalHostOffset(host_offset) == address);
+        rex::memory::detail::kFoldedGuestViews
+            ? static_cast<u32>(address + rex::memory::detail::PhysicalHostOffset(address))
+            : static_cast<std::size_t>(address) + rex::memory::detail::PhysicalHostOffset(address);
+    CHECK(rex::memory::detail::RemovePhysicalHostOffset(host_offset) == ReverseTranslated(address));
   }
 }
 
@@ -412,7 +452,14 @@ REX_TEST_CASE("The 0xE0000000 view shows the physical bytes the 0xA0000000 view 
 
 REX_TEST_CASE("The offset is added in code exactly on hosts with pages above 4 KiB", "[kernel]") {
   CHECK(rex::memory::detail::kPhysicalOffsetInCode == (rex::memory::GetPageSize() > 0x1000));
-  CHECK(rex::memory::detail::PhysicalHostOffset(0xE0000000u) ==
-        (rex::memory::GetPageSize() > 0x1000 ? 0x1000u : 0u));
-  CHECK(rex::memory::detail::PhysicalHostOffset(0xDFFFFFFFu) == 0u);
+  if constexpr (rex::memory::detail::kFoldedGuestViews) {
+    // Folded views replace the page-size offset with the fold of each range onto physical memory
+    // (folded_views_test covers the whole table).
+    CHECK(rex::memory::detail::PhysicalHostOffset(0xE0000000u) == 0xC0001000u);
+    CHECK(rex::memory::detail::PhysicalHostOffset(0xDFFFFFFFu) == 0xE0000000u);
+  } else {
+    CHECK(rex::memory::detail::PhysicalHostOffset(0xE0000000u) ==
+          (rex::memory::GetPageSize() > 0x1000 ? 0x1000u : 0u));
+    CHECK(rex::memory::detail::PhysicalHostOffset(0xDFFFFFFFu) == 0u);
+  }
 }

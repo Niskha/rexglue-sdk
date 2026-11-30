@@ -71,7 +71,8 @@ class REX_API ModuleGroup final : public IInterfaceFactory {
    * Loads one module by name from the executable folder, then from the install library folder. A
    * loaded module is not loaded again. The build the library reports is logged, one line for
    * each module, and not compared: a module loads on the interface names and versions it serves
-   * and requires.
+   * and requires. Where modules are linked into the executable (REX_STATIC_MODULES), the name is
+   * looked up in the linked module table instead, and a name not in it fails.
    *
    * @param module_name The module name without postfix or extension, such as rexapu-sdl3.
    * @return Success, or an error naming the module when it is missing, exports no module
