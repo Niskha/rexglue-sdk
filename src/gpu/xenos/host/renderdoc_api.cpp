@@ -18,7 +18,8 @@ namespace rex {
 namespace gpu {
 
 std::unique_ptr<RenderDocAPI> RenderDocAPI::CreateIfConnected() {
-#if REX_PLATFORM_MAC
+#if REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN
+  // No RenderDoc API: the vendored header exposes none on macOS, and a browser loads no libraries.
   return nullptr;
 #else
   auto renderdoc_api = std::make_unique<RenderDocAPI>(Key{});

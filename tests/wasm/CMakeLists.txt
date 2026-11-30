@@ -38,6 +38,7 @@ add_executable(
   # of rexcodegen is the host-side recompiler, which is not built here.
   ${PROJECT_SOURCE_DIR}/src/codegen/tool_runtime.cpp
   static_modules_test.cpp
+  export_fallback_test.cpp
   threading_test.cpp
 )
 

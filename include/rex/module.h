@@ -359,14 +359,10 @@ using CreateInterfaceFn = IInterface* (*)(const char* name, u32 version);
 /** The type of ReXEnumerateInterfaces. Returns the total count and writes at most capacity. */
 using EnumerateInterfacesFn = u32 (*)(InterfaceType* out, u32 capacity);
 
-/**
- * Whether modules are linked into the executable instead of loaded as shared libraries. Emscripten
- * shared libraries are dynamic-linking side modules, which this loader does not use, so there every
- * module is a static archive. REX_DECLARE_MODULE then registers the module under its library name
- * (the REX_MODULE_NAME definition its build target sets) instead of exporting C entry points, which
- * would collide once several modules share one executable. ModuleGroup::Load finds it by name.
- */
-#define REX_STATIC_MODULES REX_PLATFORM_EMSCRIPTEN
+// REX_STATIC_MODULES (rex/platform.h): with modules linked into the executable,
+// REX_DECLARE_MODULE registers the module under its library name (the REX_MODULE_NAME definition
+// its build target sets) instead of exporting C entry points, which would collide once several
+// modules share one executable. ModuleGroup::Load finds it by name.
 
 namespace detail {
 

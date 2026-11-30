@@ -139,7 +139,12 @@
  * REX_EXPORT_STUB(__imp__AniBlockOnAnimation);
  * @endcode
  */
-#define REX_EXPORT_STUB(name) REX_STUB(name)
+
+#define REX_EXPORT_STUB(name)                                                            \
+  extern "C" REX_DETAIL_ENTRY_EXPORT REX_DETAIL_EXPORT_FALLBACK_LINKAGE REX_FUNC(name) { \
+    static constinit ::std::atomic_flag rex_stub_seen_;                                  \
+    ::rex::log::detail::WriteStub(::rex::log::cpu, rex_stub_seen_, #name, {});           \
+  }
 
 /**
  * Defines a stub that returns a fixed value and whose symbol a kernel export table links against.
@@ -151,7 +156,14 @@
  * REX_EXPORT_STUB_RETURN(__imp__DmRegisterCommandProcessorEx, 0);
  * @endcode
  */
-#define REX_EXPORT_STUB_RETURN(name, value) REX_STUB_RETURN(name, value)
+#define REX_EXPORT_STUB_RETURN(name, value)                                              \
+  extern "C" REX_DETAIL_ENTRY_EXPORT REX_DETAIL_EXPORT_FALLBACK_LINKAGE REX_FUNC(name) { \
+    static constinit ::std::atomic_flag rex_stub_seen_;                                  \
+    const auto rex_stub_value_ = (value);                                                \
+    ::rex::log::detail::WriteStubValue(::rex::log::cpu, rex_stub_seen_, #name,           \
+                                       static_cast<::rex::u32>(rex_stub_value_));        \
+    ctx.r3.u64 = rex_stub_value_;                                                        \
+  }
 
 /**
  * Declares a typed callable import of a recompiled function, with internal linkage so it cannot

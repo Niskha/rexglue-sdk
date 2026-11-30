@@ -353,6 +353,26 @@
 #define REX_DETAIL_EXPORT __attribute__((visibility("default")))
 #endif
 
+/**
+ * Whether SDK modules are linked into the executable instead of loaded as shared libraries.
+ * Emscripten shared libraries are dynamic-linking side modules, which the module loader does not
+ * use, so there every module is a static archive (rex/module.h, rex/ppc/hook.h).
+ */
+#define REX_STATIC_MODULES REX_PLATFORM_EMSCRIPTEN
+
+#if REX_STATIC_MODULES
+/**
+ * Linkage of the kernel's fallback definitions of export symbols (stubs and XAM forwarders). Where
+ * modules are linked into the executable, a title's own function of the same name (a statically
+ * linked XDK routine the generated code defines as __imp__<name>) shares the program with them.
+ * Natively the two live in different binaries. The fallback is weak there, so the title's
+ * definition wins: the title does not import the routine, so its export table slot goes unused.
+ */
+#define REX_DETAIL_EXPORT_FALLBACK_LINKAGE __attribute__((weak))
+#else
+#define REX_DETAIL_EXPORT_FALLBACK_LINKAGE
+#endif
+
 namespace rex::platform {
 
 inline constexpr bool kWindows = REX_PLATFORM_WIN32;

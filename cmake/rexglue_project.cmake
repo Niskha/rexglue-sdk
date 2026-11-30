@@ -90,6 +90,21 @@ macro (rexglue_project name)
   # regenerates the build files before anything compiles them. Listing the sources as outputs orders
   # any target that compiles them after codegen, including one a project assembles itself rather
   # than taking the library rexglue_setup_target() builds.
+  # The code generator runs on the build machine. A cross build (Emscripten) builds no rexglue tool,
+  # so it names a native one.
+  set(REXGLUE_CODEGEN_TOOL
+      ""
+      CACHE FILEPATH "Native rexglue executable for codegen, empty for the one this build makes"
+  )
+  if (REXGLUE_CODEGEN_TOOL)
+    set(_rexglue_codegen_tool "${REXGLUE_CODEGEN_TOOL}")
+  elseif (TARGET rex::rexglue)
+    set(_rexglue_codegen_tool $<TARGET_FILE:rex::rexglue>)
+  else ()
+    message(FATAL_ERROR "rexglue_project: this build makes no rexglue tool (a cross build); set "
+                        "REXGLUE_CODEGEN_TOOL to a native rexglue executable"
+    )
+  endif ()
   set(_rexglue_codegen_max_file_size)
   if (REXGLUE_RECOMP_MAX_FILE_SIZE)
     set(_rexglue_codegen_max_file_size MAX_FILE_SIZE "${REXGLUE_RECOMP_MAX_FILE_SIZE}")
@@ -99,7 +114,7 @@ macro (rexglue_project name)
     MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/${name}_manifest.toml"
     OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    TOOL $<TARGET_FILE:rex::rexglue> ${_rexglue_codegen_max_file_size}
+    TOOL ${_rexglue_codegen_tool} ${_rexglue_codegen_max_file_size}
     SOURCES ${REXGLUE_ENTRYPOINT_GENERATED_SOURCES}
   )
 
@@ -108,6 +123,7 @@ macro (rexglue_project name)
     include("${CMAKE_CURRENT_SOURCE_DIR}/${_rexglue_project_OUTPUT_DIR}/dll_targets.cmake")
   endif ()
 
+  unset(_rexglue_codegen_tool)
   unset(_rexglue_project_OUTPUT_DIR)
   unset(_rexglue_project_UNPARSED_ARGUMENTS)
   unset(_rexglue_project_KEYWORDS_MISSING_VALUES)

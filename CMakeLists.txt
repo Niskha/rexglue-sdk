@@ -334,13 +334,15 @@ if (EMSCRIPTEN)
   set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS FALSE)
 
   # Browser port: the runtime core and the app layer with its subsystem modules, which run with
-  # their "none" drivers until browser backends exist. The Xenos GPU drivers need a WebGPU backend
-  # first, and codegen and the rexglue tool are host tools that a native build provides.
+  # their "none" drivers until browser backends exist, and the null Xenos GPU driver. The other
+  # Xenos drivers need a WebGPU backend first. Codegen and the rexglue tool are host tools: a
+  # project passes a native rexglue as REXGLUE_CODEGEN_TOOL (rexglue_project).
   add_subdirectory(src/base)
   add_subdirectory(src/xenos)
   add_subdirectory(src/ppc)
   add_subdirectory(src/filesystem)
   add_subdirectory(src/gpu)
+  add_subdirectory(src/gpu/xenos)
   add_subdirectory(src/apu)
   add_subdirectory(src/hid)
   add_subdirectory(src/ui)
@@ -348,6 +350,7 @@ if (EMSCRIPTEN)
   add_subdirectory(src/xam)
   add_subdirectory(src/xbdm)
   add_subdirectory(src/app)
+  include(cmake/rexglue_sdk.cmake)
 
   # Modules are linked into the executable (REX_STATIC_MODULES in rex/module.h). Each registers
   # under its library name, which ModuleGroup::Load is given in place of a file to open.
@@ -360,6 +363,7 @@ if (EMSCRIPTEN)
       rexui
       rexui-sdl3
       rexgpu
+      rexgpu-xenos-null
       rexkernel
       rexxam
       rexxbdm
@@ -367,6 +371,9 @@ if (EMSCRIPTEN)
   foreach (module IN LISTS REXGLUE_STATIC_MODULES)
     target_compile_definitions(${module} PRIVATE REX_MODULE_NAME="${module}")
   endforeach ()
+  # Global, so rexglue_link_static_modules sees the list when a project outside this directory calls
+  # it (rexglue_configure_target).
+  set_property(GLOBAL PROPERTY REXGLUE_STATIC_MODULES "${REXGLUE_STATIC_MODULES}")
 
   # A module registers from a static initializer that nothing references, so a plain archive link
   # drops it. Links every module archive whole into an executable, and normally as well so that the
@@ -374,8 +381,9 @@ if (EMSCRIPTEN)
   # $<LINK_LIBRARY:WHOLE_ARCHIVE>, which CMake refuses for an archive that a dependency, such as
   # rexapp, also links without the feature.
   function (rexglue_link_static_modules target)
+    get_property(modules GLOBAL PROPERTY REXGLUE_STATIC_MODULES)
     set(archives)
-    foreach (module IN LISTS REXGLUE_STATIC_MODULES)
+    foreach (module IN LISTS modules)
       list(APPEND archives "$<TARGET_FILE:${module}>")
       target_link_libraries(${target} PRIVATE ${module})
     endforeach ()
@@ -428,8 +436,13 @@ message(STATUS "  Perf Counters: ${REXGLUE_ENABLE_PERF_COUNTERS}")
 message(STATUS "===========================================")
 
 if (EMSCRIPTEN)
-  # The core-only browser build is not packaged: export and install rules name
-  # every module, most of which it does not build yet.
+  # The browser build is not packaged: export and install rules name every module, several of which
+  # it does not build. A project that adds the SDK as a subdirectory still gets the project helpers.
+  if (NOT PROJECT_IS_TOP_LEVEL)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_module.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_metadata.cmake)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/rexglue_project.cmake)
+  endif ()
   return()
 endif ()
 

@@ -71,10 +71,10 @@ void UnbindXAMForwards();
  * REX_XAM_FORWARD(__imp__XamGetSystemVersion)
  * @endcode
  */
-#define REX_XAM_FORWARD(name)                              \
-  namespace {                                              \
-  ::rex::kernel::XAMForward rex_xam_forward_##name{#name}; \
-  }                                                        \
-  extern "C" REX_DETAIL_ENTRY_EXPORT REX_FUNC(name) {      \
-    rex_xam_forward_##name.Call(ctx, base);                \
+#define REX_XAM_FORWARD(name)                                                            \
+  namespace {                                                                            \
+  ::rex::kernel::XAMForward rex_xam_forward_##name{#name};                               \
+  }                                                                                      \
+  extern "C" REX_DETAIL_ENTRY_EXPORT REX_DETAIL_EXPORT_FALLBACK_LINKAGE REX_FUNC(name) { \
+    rex_xam_forward_##name.Call(ctx, base);                                              \
   }

@@ -35,6 +35,12 @@ inline constexpr const char* kRenderDoc = "librenderdoc.so";
 inline constexpr const char* kVulkanLoader = "libvulkan.1.dylib";
 inline constexpr const char* kRenderDoc = "librenderdoc.dylib";
 
+#elif REX_PLATFORM_EMSCRIPTEN
+
+// A browser loads no host libraries: attaching by these names fails, so neither is used.
+inline constexpr const char* kVulkanLoader = "";
+inline constexpr const char* kRenderDoc = "";
+
 #else
 #error No library names provided for the target platform.
 #endif

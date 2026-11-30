@@ -163,6 +163,12 @@ endfunction ()
 function (rexglue_apply_target_settings target_name)
   rexglue_cpu_flags(flags)
   target_compile_options(${target_name} PRIVATE ${flags})
+  if (EMSCRIPTEN)
+    # Every object linked with the SDK must share its threading and exception model: the SDK sets
+    # these for its own directory, and a project's targets are outside it.
+    target_compile_options(${target_name} PRIVATE -pthread -fwasm-exceptions)
+    target_link_options(${target_name} PRIVATE -pthread -fwasm-exceptions)
+  endif ()
   rexglue_link_flags(link_flags)
   target_link_options(${target_name} PRIVATE ${link_flags})
   if (UNIX
@@ -542,6 +548,27 @@ function (rexglue_configure_target target_name)
   )
 
   target_compile_definitions(${target_name} PRIVATE REXGLUE_BUILD_CONFIG="$<CONFIG>")
+
+  if (EMSCRIPTEN)
+    # The browser build links every module into the executable (REX_STATIC_MODULES) and has no
+    # runtime files to stage. The folded guest window takes about 3 GiB, so linear memory grows to
+    # the wasm32 maximum. main() runs on a pthread so the JavaScript main thread stays free to start
+    # workers, which it cannot do while guest code blocks it. The project chooses the environment
+    # (Node or the browser) and file system.
+    rexglue_apply_target_settings(${target_name})
+    rexglue_link_host_allocator(${target_name})
+    rexglue_link_static_modules(${target_name})
+    target_link_options(
+      ${target_name}
+      PRIVATE
+      -sALLOW_MEMORY_GROWTH=1
+      -sMAXIMUM_MEMORY=4GB
+      -sSTACK_SIZE=1MB
+      -sPTHREAD_POOL_SIZE=32
+      -sPROXY_TO_PTHREAD=1
+    )
+    return()
+  endif ()
 
   if (UNIX AND NOT APPLE)
     rexglue_set_rpath(${target_name} "$ORIGIN")

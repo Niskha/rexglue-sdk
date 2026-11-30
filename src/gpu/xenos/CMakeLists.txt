@@ -176,6 +176,9 @@ rexgpu_xenos_library(
 target_compile_definitions(rexgpu-xenos-null PRIVATE REX_GPU_XENOS_STATIC)
 target_link_libraries(rexgpu-xenos-null PRIVATE rexgpu-xenos-base)
 
+# The browser build has no Vulkan or Direct3D 12; a WebGPU driver comes later. Only the shared code
+# and the null driver build for Emscripten.
+if (NOT EMSCRIPTEN)
 rexgpu_xenos_library(
   rexgpu-xenos-vulkan gpu-xenos-vulkan "ReXGlue Xenos GPU emulation on Vulkan"
   ${REXGPU_XENOS_VULKAN_ALL}
@@ -220,4 +223,5 @@ if (REXGLUE_GPU_D3D12)
                                                                                     -w
     )
   endif ()
+endif ()
 endif ()
