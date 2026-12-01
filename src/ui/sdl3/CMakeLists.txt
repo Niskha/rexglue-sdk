@@ -3,6 +3,9 @@ set(REX_UI_SDL3_SOURCES displays.cpp file_dialog.cpp message_box.cpp sdl3_ui_dri
 )
 if (WIN32)
   list(APPEND REX_UI_SDL3_SOURCES message_box_win.cpp)
+elseif (EMSCRIPTEN)
+  # SDL's message box would call alert() on a worker thread: the page's main thread shows it.
+  list(APPEND REX_UI_SDL3_SOURCES message_box_emscripten.cpp)
 else ()
   list(APPEND REX_UI_SDL3_SOURCES message_box_posix.cpp)
 endif ()

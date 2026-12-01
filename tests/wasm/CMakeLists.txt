@@ -43,6 +43,7 @@ add_executable(
   export_fallback_test.cpp
   threading_test.cpp
   sdl_threads_test.cpp
+  message_box_test.cpp
 )
 
 target_include_directories(
