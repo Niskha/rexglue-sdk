@@ -218,6 +218,11 @@ if (EMSCRIPTEN)
   # Emscripten has no shared libraries; SDL disables its shared build there.
   set(SDL_SHARED OFF)
   set(SDL_STATIC ON)
+  # SDL builds without threads on Emscripten unless asked (SDL_PTHREADS_DEFAULT is OFF there), and
+  # then its mutexes do nothing. The SDK calls SDL from several threads (the UI thread waits for
+  # events while others push its wakeup event), so its event queue's list was corrupted in the
+  # browser: its head lost, every later event out of reach, and every wait running to its timeout.
+  set(SDL_PTHREADS ON)
 else ()
   set(SDL_SHARED ON)
   set(SDL_STATIC OFF)

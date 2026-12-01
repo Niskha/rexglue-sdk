@@ -42,6 +42,7 @@ add_executable(
   static_modules_test.cpp
   export_fallback_test.cpp
   threading_test.cpp
+  sdl_threads_test.cpp
 )
 
 target_include_directories(
@@ -66,6 +67,7 @@ target_link_libraries(
           simde
           tlsf
           Catch2::Catch2WithMain
+          SDL3::SDL3
 )
 # REX_TEST_REAL_MODULES: the app finds every module by name in the linked module table, the path a
 # browser build takes (tests/object_app.h), instead of the module objects native tests register.
