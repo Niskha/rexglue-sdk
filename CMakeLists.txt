@@ -366,6 +366,7 @@ if (EMSCRIPTEN)
       rexhid-sdl3
       rexapu
       rexapu-sdl3
+      rexapu-webaudio
       rexui
       rexui-sdl3
       rexgpu

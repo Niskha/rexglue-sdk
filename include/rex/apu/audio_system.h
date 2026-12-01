@@ -40,7 +40,9 @@ class REX_APU_API AudioSettings final : public SettingOwner {
  public:
   AudioSettings();
 
-  REX_SETTING(std::string, driver, "sdl3",
+  // Browser builds play through Web Audio (rexapu-webaudio): SDL's Emscripten audio runs the mix on
+  // the page's main thread.
+  REX_SETTING(std::string, driver, REX_PLATFORM_EMSCRIPTEN ? "webaudio" : "sdl3",
               "Audio driver, none for silence in an app that does not require audio", kInitOnly);
   REX_SETTING(bool, mute, false, "Mute the audio output");
   REX_SETTING(bool, mute_unfocused, false, "Mute while the window does not have focus");

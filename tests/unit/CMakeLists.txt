@@ -9,6 +9,7 @@ add_executable(
   hid/xam_input_error_test.cpp
   apu/audio_system_test.cpp
   apu/sdl3_audio_test.cpp
+  apu/audio_ring_test.cpp
   hid/input_system_test.cpp
   hid/sdl3_input_test.cpp
   hid/bindings_test.cpp
@@ -273,6 +274,7 @@ add_executable(
 target_sources(
   unit_tests
   PRIVATE ${PROJECT_SOURCE_DIR}/src/gpu/xenos/null/null_command_processor.cpp
+          ${PROJECT_SOURCE_DIR}/src/apu/webaudio/audio_ring.cpp
           ${PROJECT_SOURCE_DIR}/tests/code_image.cpp
           ${PROJECT_SOURCE_DIR}/tests/object_app.cpp
           ${PROJECT_SOURCE_DIR}/src/gpu/xenos/null/null_xenos_graphics_driver.cpp
