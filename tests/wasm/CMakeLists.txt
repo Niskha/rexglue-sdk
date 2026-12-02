@@ -44,6 +44,7 @@ add_executable(
   threading_test.cpp
   sdl_threads_test.cpp
   message_box_test.cpp
+  page_exit_test.cpp
 )
 
 target_include_directories(

@@ -12,6 +12,7 @@
 #include <span>
 #include <thread>
 
+#include "app/page_exit.h"
 #include "gpu/graphics_control.h"
 #include "kernel/kernel_control.h"
 #include <rex/platform/file.h>
@@ -578,6 +579,7 @@ int App::Shutdown() {
   }
   state.stage = State::Stage::kShutdown;
   detail::FinishTeardown();
+  detail::NotifyPageOfExit(state.final_code);
   return state.final_code;
 }
 

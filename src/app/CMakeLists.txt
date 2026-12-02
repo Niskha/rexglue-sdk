@@ -1,4 +1,8 @@
 add_library(rexapp-objects OBJECT app.cpp command_line.cpp lifecycle.cpp title_app.cpp)
+if (EMSCRIPTEN)
+  # A browser page outlives the app: it is told when the app has finished (page_exit.h).
+  target_sources(rexapp-objects PRIVATE page_exit_emscripten.cpp)
+endif ()
 add_library(rexapp SHARED $<TARGET_OBJECTS:rexapp-objects>)
 add_library(rex::app ALIAS rexapp)
 rex_target_headers(rexapp DIRS app)
