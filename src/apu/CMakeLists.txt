@@ -21,7 +21,11 @@ endforeach ()
 rex_target_pch(rexapu-objects)
 rexglue_add_version_resource(rexapu DESCRIPTION "ReXGlue audio")
 
-add_subdirectory(sdl3)
+# A browser plays through Web Audio only (rexapu-webaudio): SDL's Emscripten audio would run the mix
+# on the page's main thread, which must not take the SDK's locks (decision 0007 of re:Blue Web).
+if (NOT EMSCRIPTEN)
+  add_subdirectory(sdl3)
+endif ()
 if (EMSCRIPTEN)
   add_subdirectory(webaudio)
 endif ()

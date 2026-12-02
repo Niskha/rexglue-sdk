@@ -19,10 +19,11 @@
 
 namespace {
 
-/** The modules rex::app::App loads, and the SDL3 driver modules built for the browser. */
+/** The modules rex::app::App loads, and the driver modules built for the browser: SDL3 for input and
+ * the window, Web Audio for sound. */
 constexpr const char* kLinkedModules[] = {
-    "rexfilesystem", "rexhid", "rexhid-sdl3", "rexapu", "rexapu-sdl3", "rexui",
-    "rexui-sdl3",    "rexgpu", "rexkernel",   "rexxam", "rexxbdm",
+    "rexfilesystem", "rexhid",  "rexhid-sdl3", "rexapu",  "rexapu-webaudio", "rexui",
+    "rexui-sdl3",    "rexgpu",  "rexkernel",   "rexxam",  "rexxbdm",
 };
 
 }  // namespace
@@ -60,4 +61,12 @@ REX_TEST_CASE("Loading a module that is not linked fails with its name", "[wasm]
   const auto loaded = group.Load("rexmissing");
   REQUIRE_FALSE(loaded);
   CHECK(loaded.error().message.find("'rexmissing' is not linked") != std::string::npos);
+}
+
+REX_TEST_CASE("The browser build plays through Web Audio, without SDL's audio",
+              "[wasm][static_modules]") {
+  // SDL's Emscripten audio would run the mix on the page's main thread, which must not take the
+  // SDK's locks; rexapu-sdl3 isn't built for the browser.
+  CHECK(rex::detail::FindStaticModule("rexapu-webaudio") != nullptr);
+  CHECK(rex::detail::FindStaticModule("rexapu-sdl3") == nullptr);
 }
