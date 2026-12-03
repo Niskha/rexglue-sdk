@@ -230,6 +230,7 @@ add_executable(
   ui/title_app_test.cpp
   ui/ui_event_test.cpp
   ui/sdl3_ui_test.cpp
+  ui/look_motion_test.cpp
   ui/ui_system_test.cpp
   codegen/barrier_test.cpp
   codegen/codegen_writer_test.cpp

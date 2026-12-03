@@ -21,6 +21,7 @@
 #include <rex/platform.h>
 #include <rex/settings_registry.h>
 
+#include "ui/sdl3/look_motion.h"
 #include "ui/sdl3/message_box.h"
 #include "ui/sdl3/sdl_helper.h"
 #include "ui/sdl3/sdl_virtual_key.h"
@@ -297,7 +298,7 @@ struct SDL3UIDriver::State {
     }
   }
 
-  void HandleMouse(const SDL_Event& event) const {
+  void HandleMouse(const SDL_Event& event) {
     const f32 density = GetPixelDensity();
     switch (event.type) {
       case SDL_EVENT_MOUSE_MOTION: {
@@ -306,14 +307,26 @@ struct SDL3UIDriver::State {
         const f32 x = event.motion.x * density;
         const f32 y = event.motion.y * density;
         if (pointer_mode == PointerMode::kLocked && !relative && window) {
+          // SDL refused relative mode while the pointer was outside the window. A motion means it
+          // is over the window now, where a browser (which can't warp the pointer to fake it) is
+          // asked again.
+          if (!kCanWarpPointer && SDL_SetWindowRelativeMouseMode(window, true)) {
+            relative = true;
+            REXUI_INFO("pointer lock asked for again, the pointer being over the window");
+          }
+        }
+        if (pointer_mode == PointerMode::kLocked && !relative && window) {
           int width = 0;
           int height = 0;
           SDL_GetWindowSize(window, &width, &height);
           const f32 center_x = static_cast<f32>(width) * 0.5f;
           const f32 center_y = static_cast<f32>(height) * 0.5f;
-          dx = (event.motion.x - center_x) * density;
-          dy = (event.motion.y - center_y) * density;
-          if (std::fabs(dx) > 0.0f || std::fabs(dy) > 0.0f) {
+          const LookMotion look = LockedLookMotion(kCanWarpPointer, event.motion.x, event.motion.y,
+                                                   event.motion.xrel, event.motion.yrel, center_x,
+                                                   center_y);
+          dx = look.dx * density;
+          dy = look.dy * density;
+          if (look.recenter) {
             SDL_WarpMouseInWindow(window, center_x, center_y);
           }
         }
@@ -629,6 +642,11 @@ void SDL3UIDriver::SetPointerMode(PointerMode mode) {
   SDL_CaptureMouse(true);
   if (SDL_SetWindowRelativeMouseMode(s.window, true)) {
     s.relative = true;
+    return;
+  }
+  if (!kCanWarpPointer) {
+    REXUI_INFO("pointer lock not had yet ({}), it is asked for again when the pointer moves over the window",
+               SDL_GetError());
     return;
   }
   REXUI_WARN("pointer lock is unavailable, mouse look recenters the pointer instead, {}",
