@@ -13,6 +13,10 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC || REX_PLATFORM_EMSCRIPTEN,
 
 namespace rex {
 
+namespace {
+constexpr u64 kNanosecondsPerSecond = 1000000000ull;
+}  // namespace
+
 u64 Clock::GetHostTickFrequency() noexcept {
 #ifdef __APPLE__
   mach_timebase_info_data_t info;
@@ -20,13 +24,11 @@ u64 Clock::GetHostTickFrequency() noexcept {
   return static_cast<u64>((1000000000ull * static_cast<u64>(info.denom)) /
                           static_cast<u64>(info.numer));
 #else
-  timespec res;
-  int error = clock_getres(CLOCK_MONOTONIC, &res);
-  REX_ASSERT(error == 0);
-  // Sub second resolution is required.
-  REX_ASSERT(res.tv_sec == 0);
-
-  return 1000000000ull / res.tv_nsec;
+  // GetHostTickCount counts nanoseconds, so ticks run at 1 GHz whatever the clock's resolution.
+  // clock_getres is how finely the clock is read, not its unit: 1 ns on Linux, but 1 us in a
+  // browser (performance.now is coarsened there), where taking it for the frequency ran every
+  // guest clock 1000x fast.
+  return kNanosecondsPerSecond;
 #endif
 }
 
@@ -39,7 +41,7 @@ u64 Clock::GetHostTickCount() noexcept {
   int error = clock_gettime(CLOCK_MONOTONIC, &tp);
   REX_ASSERT(error == 0);
 
-  return tp.tv_nsec + tp.tv_sec * 1000000000ull;
+  return tp.tv_nsec + tp.tv_sec * kNanosecondsPerSecond;
 #endif
 }
 

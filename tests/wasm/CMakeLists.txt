@@ -47,6 +47,7 @@ add_executable(
   page_exit_test.cpp
   precise_wait_test.cpp
   ${_unit}/base/precise_wait_test.cpp
+  host_clock_test.cpp
 )
 
 target_include_directories(
@@ -92,6 +93,8 @@ target_link_options(
   -sPTHREAD_POOL_SIZE=16
   -sPROXY_TO_PTHREAD=1
   -Wl,--wrap=emscripten_futex_wait
+  # A browser's 1 us clock resolution instead of Node's 1 ns (host_clock_test.cpp).
+  "--js-library=${CMAKE_CURRENT_SOURCE_DIR}/browser_clock_res.js"
   -sSTACK_OVERFLOW_CHECK=2
   -sEXIT_RUNTIME=1
   -sENVIRONMENT=node
@@ -102,6 +105,7 @@ target_link_options(
 #   blocked in a socket call neither receives nor can be stopped. Networking needs its own design.
 # - [forced_stop]: stopping a thread where it runs needs a signal, which Wasm cannot deliver.
 # - [fiber] outside [base] and [wasm]: guest fibers need stack switching (fiber_emscripten.cpp).
+set_property(TARGET wasm_core_tests APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/browser_clock_res.js")
 add_test(NAME wasm_core_tests COMMAND wasm_core_tests
                                       "~[socket]~[net]~[forced_stop]~[fiber],[base][fiber],[wasm][fiber]")
 

@@ -14,6 +14,7 @@
 #include <catch2/catch_approx.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <atomic>
 #include <latch>
 #include <memory>
@@ -21,6 +22,7 @@
 #include <vector>
 
 #include <rex/chrono.h>
+#include <rex/platform.h>
 
 #include "benchmark_pool.h"
 
@@ -45,6 +47,20 @@ REX_TEST_CASE("Clock globals are constant initialized", "[base][clock]") {
   CHECK(kEarlyReads.tick_frequency == rex::Clock::GetHostTickFrequency());
   CHECK(kEarlyReads.system_time != 0);
   CHECK(kEarlyReads.tick_count < rex::Clock::GetHostTickFrequency());
+}
+
+REX_TEST_CASE("The host tick frequency is the unit the host tick count counts in", "[base][clock]") {
+#if (REX_PLATFORM_LINUX || REX_PLATFORM_EMSCRIPTEN) && !defined(__APPLE__)
+  // The count is nanoseconds; the clock's resolution (1 us in a browser) is not its unit.
+  CHECK(rex::Clock::GetHostTickFrequency() == 1000000000ull);
+#endif
+  const rex::u64 frequency = rex::Clock::GetHostTickFrequency();
+  const rex::u64 start = rex::Clock::GetHostTickCount();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  const rex::f64 seconds =
+      static_cast<rex::f64>(rex::Clock::GetHostTickCount() - start) / static_cast<rex::f64>(frequency);
+  CHECK(seconds >= 0.19);
+  CHECK(seconds < 2.0);
 }
 
 REX_TEST_CASE("Guest system time tracks the host after the setters run", "[base][clock]") {
