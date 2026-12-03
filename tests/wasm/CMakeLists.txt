@@ -45,6 +45,8 @@ add_executable(
   sdl_threads_test.cpp
   message_box_test.cpp
   page_exit_test.cpp
+  precise_wait_test.cpp
+  ${_unit}/base/precise_wait_test.cpp
 )
 
 target_include_directories(
@@ -89,6 +91,7 @@ target_link_options(
   -sSTACK_SIZE=1MB
   -sPTHREAD_POOL_SIZE=16
   -sPROXY_TO_PTHREAD=1
+  -Wl,--wrap=emscripten_futex_wait
   -sSTACK_OVERFLOW_CHECK=2
   -sEXIT_RUNTIME=1
   -sENVIRONMENT=node

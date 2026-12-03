@@ -27,6 +27,7 @@ target_sources(
           module_group.cpp
           path.cpp
           path_settings.cpp
+          precise_wait.cpp
           process_control.cpp
           driver_context.cpp
           driver_select.cpp
@@ -115,6 +116,9 @@ elseif (UNIX)
             $<IF:$<BOOL:${EMSCRIPTEN}>,crash_emscripten.cpp,crash_posix.cpp>
             exception_handler_posix.cpp
             $<IF:$<BOOL:${EMSCRIPTEN}>,fiber_emscripten.cpp,fiber_posix.cpp>
+            # The metronome for short timed waits over a coarse host timer (precise_wait.h). Its
+            # wrapper needs every executable linked with -Wl,--wrap=emscripten_futex_wait.
+            $<$<BOOL:${EMSCRIPTEN}>:precise_wait_emscripten.cpp>
             instance_lock_posix.cpp
             log_sink_posix.cpp
             mapped_memory_posix.cpp

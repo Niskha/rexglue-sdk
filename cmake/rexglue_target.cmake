@@ -568,6 +568,9 @@ function (rexglue_configure_target target_name)
       -sPTHREAD_POOL_SIZE=32
       -sPROXY_TO_PTHREAD=1
       -sSTACK_OVERFLOW_CHECK=2
+      # Short timed waits through the SDK's metronome where the host timer is coarse
+      # (src/base/precise_wait.h).
+      -Wl,--wrap=emscripten_futex_wait
     )
     return()
   endif ()

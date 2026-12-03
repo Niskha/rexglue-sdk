@@ -36,6 +36,7 @@
 #include <rex/version.h>
 
 #include "app/lifecycle.h"
+#include "base/precise_wait.h"
 #include "base/settings/settings_control.h"
 #include "base/logger_control.h"
 #include "app/command_line.h"
@@ -315,6 +316,9 @@ Result<void> App::Init(const CLIArgList& args) {
   detail::ResetAppState();
   detail::InstallSignalHandlers();
   state.signals = true;
+  // In a browser, measures the host's timed waits on this worker and, over a coarse timer (Firefox
+  // on Windows), ends short ones on time (base/precise_wait.h). Nothing natively.
+  rex::platform::precise_wait::Start();
 
   SettingsRegistry& settings = REX_SETTINGS();
   if (auto registered = settings.Register(*this); !registered) {
