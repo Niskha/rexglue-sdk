@@ -51,6 +51,13 @@ class XMADecoder {
    */
   X_STATUS Setup();
   void Shutdown();
+  // Tests: how many contexts have made their codec context (none until they decode).
+  size_t CodecContextsMadeForTest() const {
+    size_t made = 0;
+    for (const XMAContext& context : contexts_)
+      made += context.HasCodecContextForTest() ? 1 : 0;
+    return made;
+  }
 
   u32 GetContextArrayAddress() const { return register_file_[XMARegister::kContextArrayAddress]; }
 

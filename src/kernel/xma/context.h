@@ -199,6 +199,8 @@ class XMAContext {
   u32 GetID() const { return id_; }
   u32 GetGuestPtr() const { return guest_ptr_; }
   bool IsAllocated() { return is_allocated_.load(std::memory_order_acquire); }
+  // Tests: whether the codec context has been made (on the context's first decode).
+  bool HasCodecContextForTest() const { return av_context_ != nullptr; }
   bool IsEnabled() { return is_enabled_.load(std::memory_order_acquire); }
 
   void SetAllocated(bool is_allocated) {
@@ -242,6 +244,8 @@ class XMAContext {
   void ResetDecoderState();
 
   memory::RingBuffer PrepareOutputRingBuffer(XMA_CONTEXT_DATA* data);
+  // Makes the codec context and packet on first use, and makes the context again when the rate or
+  // channels change. 1 when the codec was (re)made, 0 when it stands, -1 when it can't be made.
   int PrepareDecoder(int sample_rate, bool is_two_channel);
   void PreparePacket(u32 frame_size, u32 frame_padding);
   bool DecodePacket(AVCodecContext* av_context, const AVPacket* av_packet, AVFrame* av_frame) const;

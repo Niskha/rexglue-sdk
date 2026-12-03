@@ -145,3 +145,13 @@ REX_TEST_CASE("An XMA loop end inside the packet header is no loop end", "[kerne
   data.loop_count = 0;
   CHECK_FALSE(rex::kernel::XMAContext::IsAtLoopEnd(data));
 }
+
+REX_TEST_CASE("An XMA decoder makes no codec context until a context decodes", "[kernel][xma]") {
+  // 320 FFmpeg contexts of about 457 KiB, made at setup, held 146 MiB a title never used.
+  rex::test::KernelFixture fixture;
+  auto decoder = std::make_unique<rex::kernel::XMADecoder>(
+      StateOf(fixture.GetRuntime()).GetFunctionDispatcher());
+  REQUIRE(decoder->Setup() == rex::kernel::X_STATUS_SUCCESS);
+  CHECK(decoder->CodecContextsMadeForTest() == 0);
+  decoder->Shutdown();
+}
